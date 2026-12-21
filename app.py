@@ -506,7 +506,7 @@ def pdf_action(req):
         size = paper_pdf.save(paper, DATA, pdf=req.get("pdf"), replace=req.get("replace", False),
                               allow_download=not sync_info.get("demo"))
         return dict(id=key, hasPdf=True, size=size)
-    paper_pdf.open_file(DATA, key, reveal=action == "reveal")
+    paper_pdf.open_file(DATA, paper, reveal=action == "reveal")
     return dict(id=key, hasPdf=True)
 
 
@@ -641,7 +641,9 @@ def sync_once():
                 raise ValueError("异常记录")
         rc("copy", events, REMOTE, *flags)
     if PDF_REMOTE:
-        return paper_pdf.sync(DATA, PdfRemote(PDF_REMOTE))
+        with lock:
+            titles = {key: p["f"][1] for key, p in snapshot()[0].items()}
+        return paper_pdf.sync(DATA, PdfRemote(PDF_REMOTE), titles)
     return 0
 
 
@@ -680,11 +682,12 @@ def api():
     if invalid:
         info.update(status=f"{invalid} 个记录文件异常", syncState="error")
     items = list(papers.values())
+    saved_pdfs = paper_pdf.keys(DATA)
     readings = DATA / "readings"
     for p in items:
         if (readings / (p["id"] + ".json")).is_file():
             p["hasReading"] = True
-        if paper_pdf.path(DATA, p["id"]).is_file():
+        if p["id"] in saved_pdfs:
             p["hasPdf"] = True
         p.update(paper_labels(p))
         p["presentations"] = presentations(p)

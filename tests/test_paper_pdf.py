@@ -46,7 +46,7 @@ class PdfTests(unittest.TestCase):
         self.other = app.save(dict(new=["Separate title", "https://example.org/other"]))
 
     def file(self, key=None):
-        return paper_pdf.path(self.root, key or self.arxiv)
+        return paper_pdf.find(self.root, key or self.arxiv)
 
     def test_download_keeps_a_private_copy_and_marks_the_paper(self):
         result = app.pdf_action(dict(id=self.arxiv, action="save"))
@@ -54,7 +54,9 @@ class PdfTests(unittest.TestCase):
         self.download.assert_called_once_with("https://arxiv.org/pdf/2403.01234v2")
         self.assertEqual(self.file().read_bytes(), ARXIV)
         self.assertEqual(stat.S_IMODE(self.file().stat().st_mode) & 0o077, 0)
-        self.assertEqual([p.name for p in self.file().parent.iterdir()], [self.arxiv + ".pdf"])
+        self.assertEqual(self.file(), self.root / "pdfs" / self.arxiv / "Cedar.pdf")
+        self.assertEqual(stat.S_IMODE(self.file().parent.stat().st_mode) & 0o077, 0)
+        self.assertEqual([p.name for p in self.file().parent.iterdir()], ["Cedar.pdf"])
         items = {p["id"]: p for p in app.api()["items"]}
         self.assertTrue(items[self.arxiv]["hasPdf"])
         self.assertNotIn("hasPdf", items[self.other])
@@ -72,12 +74,45 @@ class PdfTests(unittest.TestCase):
         self.assertEqual(self.file().read_bytes(), UPLOAD)
 
     def test_store_never_overwrites_a_copy_that_appears_meanwhile(self):
-        self.file().parent.mkdir(parents=True)
-        self.file().write_bytes(b"%PDF- annotated")
+        target = self.root / "pdfs" / self.arxiv / "Cedar.pdf"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"%PDF- annotated")
+        with patch.object(paper_pdf, "find", return_value=None), \
+                self.assertRaisesRegex(ValueError, "高亮"):
+            paper_pdf.store(self.root, self.arxiv, UPLOAD, "Cedar")
+        self.assertEqual(target.read_bytes(), b"%PDF- annotated")
+        self.assertEqual(len(list(target.parent.iterdir())), 1)
+        self.assertEqual([p.name for p in target.parent.parent.iterdir()], [self.arxiv])
+
+    def test_file_is_named_after_the_title_and_follows_renames(self):
+        self.assertEqual(paper_pdf.filename('A/B: "C"? <D>|*\\x\x07  .'), "A B C D x.pdf")
+        self.assertEqual(paper_pdf.filename("...hidden"), "hidden.pdf")
+        self.assertEqual(paper_pdf.filename("  "), "paper.pdf")
+        long = paper_pdf.filename("论文" * 200)
+        self.assertLessEqual(len(long.encode()), 204)
+        self.assertTrue(long.endswith("文.pdf"))
+        app.pdf_action(dict(id=self.arxiv, action="save"))
+        paper = app.snapshot()[0][self.arxiv]
+        fields = list(paper["f"])
+        fields[1] = "Cedar: Revised"
+        app.save(dict(id=self.arxiv, rev=paper["rev"], changes=dict(f=fields)))
+        app.pdf_action(dict(id=self.arxiv, action="open"))
+        renamed = self.root / "pdfs" / self.arxiv / "Cedar Revised.pdf"
+        self.assertEqual(self.popen.call_args.args[0][-1], str(renamed))
+        self.assertEqual([p.name for p in renamed.parent.iterdir()], [renamed.name])
+        self.assertEqual(renamed.read_bytes(), ARXIV)
+
+    def test_copies_from_the_earlier_layout_move_into_place(self):
+        legacy = self.root / "pdfs" / (self.arxiv + ".pdf")
+        legacy.parent.mkdir()
+        legacy.write_bytes(b"%PDF- highlighted before the update")
+        self.assertTrue({p["id"]: p for p in app.api()["items"]}[self.arxiv].get("hasPdf"))
         with self.assertRaisesRegex(ValueError, "高亮"):
-            paper_pdf.store(self.root, self.arxiv, UPLOAD)
-        self.assertEqual(self.file().read_bytes(), b"%PDF- annotated")
-        self.assertEqual(len(list(self.file().parent.iterdir())), 1)
+            app.pdf_action(dict(id=self.arxiv, action="save"))
+        app.pdf_action(dict(id=self.arxiv, action="open"))
+        self.assertFalse(legacy.exists())
+        self.assertEqual((self.root / "pdfs" / self.arxiv / "Cedar.pdf").read_bytes(),
+                         b"%PDF- highlighted before the update")
 
     def test_rejects_invalid_uploads_and_requests_without_writing(self):
         bad = [dict(id=self.other, action="save"),
@@ -112,6 +147,7 @@ class PdfTests(unittest.TestCase):
                  ("darwin", {}, "reveal", ["open", "-R", target]),
                  ("linux", {}, "open", ["xdg-open", target]),
                  ("linux", {}, "reveal", ["xdg-open", str(self.file().parent)])]
+        self.assertTrue(target.endswith("/Cedar.pdf"))
         for platform, env, action, cmd in cases:
             with self.subTest(platform=platform, action=action, env=env):
                 self.popen.reset_mock()
@@ -170,10 +206,11 @@ class PdfSyncTests(unittest.TestCase):
         self.name = "a" * 64 + ".pdf"
 
     def pdf(self, computer, content=None):
-        file = computer / "pdfs" / self.name
+        file = paper_pdf.find(computer, self.name[:-4])
         if content is None:
-            return file.read_bytes() if file.exists() else None
-        file.parent.mkdir(exist_ok=True)
+            return file.read_bytes() if file else None
+        file = file or computer / "pdfs" / self.name[:-4] / "Synthetic.pdf"
+        file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(content)
         # Move the clock forward so the cached hash is never reused for new content.
         later = file.stat().st_mtime_ns + 10**9
@@ -182,8 +219,10 @@ class PdfSyncTests(unittest.TestCase):
     def test_new_copy_and_highlights_travel_both_ways(self):
         self.pdf(self.a, b"%PDF- original")
         self.assertEqual(paper_pdf.sync(self.a, self.remote), 0)
-        paper_pdf.sync(self.b, self.remote)
+        paper_pdf.sync(self.b, self.remote, {self.name[:-4]: "Gated: Mixing"})
         self.assertEqual(self.pdf(self.b), b"%PDF- original")
+        self.assertEqual(paper_pdf.find(self.b, self.name[:-4]).name, "Gated Mixing.pdf")
+        self.assertEqual(sorted(p.name for p in self.remote.folder.iterdir()), [self.name])
         self.pdf(self.b, b"%PDF- original + highlights on b")
         paper_pdf.sync(self.b, self.remote)
         paper_pdf.sync(self.a, self.remote)
@@ -220,7 +259,7 @@ class PdfSyncTests(unittest.TestCase):
         (self.remote.folder / ("b" * 64 + ".pdf")).write_bytes(b"<html>not a pdf")
         with self.assertRaisesRegex(ValueError, "无效"):
             paper_pdf.sync(self.b, self.remote)
-        self.assertFalse((self.b / "pdfs" / ("b" * 64 + ".pdf")).exists())
+        self.assertIsNone(paper_pdf.find(self.b, "b" * 64))
         self.assertEqual([p.name for p in (self.b / "pdfs").iterdir() if p.suffix == ".part"], [])
 
     def test_remote_without_a_supported_hash_is_refused(self):

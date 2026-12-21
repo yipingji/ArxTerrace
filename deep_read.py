@@ -11,6 +11,7 @@ import threading
 from unicodedata import normalize
 
 import gpt
+import paper_pdf
 import paper_text
 from paper_datasets import extract_datasets
 
@@ -181,8 +182,8 @@ def report(paper, directory, *, refresh=False, pdf=None, cached_only=False, lang
         raise ValueError("本机报告已失效或题名、来源已变更，请核对后点「重新精读」。")
     if not gpt.chat_enabled():
         raise ValueError("未找到 Codex，请安装并用 ChatGPT 登录。")
-    local = directory / "pdfs" / (paper["id"] + ".pdf")
-    if pdf is None and local.is_file():
+    local = paper_pdf.find(directory, paper["id"])
+    if pdf is None and local:
         # Prefer the reader's own copy: no download, and pages match their highlights.
         pages = paper_text.extract_pages(local.read_bytes())
     elif pdf is None:
@@ -198,6 +199,6 @@ def report(paper, directory, *, refresh=False, pdf=None, cached_only=False, lang
             raise ValueError("无法读取这个 PDF。") from None
         pages = paper_text.extract_pages(content)
     result = dict(analyze(paper, pages, language), title=paper["f"][1], source=url,
-                  manual=pdf is not None or not url, localCopy=pdf is None and local.is_file())
+                  manual=pdf is not None or not url, localCopy=pdf is None and local is not None)
     store(path, result)
     return dict(result, cached=False)

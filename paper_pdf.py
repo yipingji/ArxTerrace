@@ -1,16 +1,25 @@
 """Local PDF copies that the reader highlights in a desktop PDF app.
 
-Files live in <data>/pdfs/<paper id>.pdf, stay on this computer and are never
-replicated to Drive. Annotations are written into the PDF by the reader's app,
-so a saved copy is never replaced unless the request asks for it explicitly.
+Each copy lives in <data>/pdfs/<paper id>/<paper title>.pdf. The folder keeps the
+stable paper ID, and the file carries the title, so a PDF app shows which paper
+is open. The title is cosmetic: renaming a paper renames its file when it is
+next opened or synced. Copies saved by earlier versions as <data>/pdfs/<id>.pdf
+are moved into place on first use.
+
+Annotations are written into the PDF by the reader's app, so a saved copy is
+never replaced unless the request asks for it explicitly.
 """
 import base64
 import binascii
+import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import paper_text
@@ -20,10 +29,70 @@ EXISTS = "本机已有这篇论文的 PDF，替换会丢失其中的高亮和批
 MISSING = "本机还没有这篇论文的 PDF。"
 NO_SOURCE = "没有可下载的 arXiv 原文，请选择这篇论文的 PDF。"
 NO_OPENER = "找不到打开 PDF 的程序。"
+KEY = re.compile(r"[a-f0-9]{64}")
 
 
-def path(directory, key):
-    return Path(directory) / "pdfs" / (key + ".pdf")
+def folder(directory):
+    return Path(directory) / "pdfs"
+
+
+def filename(title):
+    """A file name that shows the title and is valid on macOS, Linux and Windows drives."""
+    name = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]+', " ", str(title or ""))
+    name = re.sub(r"\s+", " ", name).strip().lstrip(".").strip()
+    # Most file systems allow 255 bytes per name. Leave room for ".pdf".
+    while len(name.encode("utf-8")) > 200:
+        name = name[:-1]
+    return (name.rstrip(" .") or "paper") + ".pdf"
+
+
+def _visible_pdfs(path):
+    try:
+        return sorted(p for p in path.iterdir()
+                      if p.suffix.lower() == ".pdf" and not p.name.startswith(".") and p.is_file())
+    except OSError:
+        return []
+
+
+def find(directory, key):
+    """The saved copy of a paper, or None."""
+    files = _visible_pdfs(folder(directory) / key)
+    if files:
+        return files[0]
+    legacy = folder(directory) / (key + ".pdf")
+    return legacy if legacy.is_file() else None
+
+
+def keys(directory):
+    """IDs of every paper with a saved copy, in either layout."""
+    found = set()
+    try:
+        entries = list(folder(directory).iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        key = entry.name[:-4] if entry.name.endswith(".pdf") else entry.name
+        if KEY.fullmatch(key) and find(directory, key):
+            found.add(key)
+    return found
+
+
+def place(directory, key, title):
+    """Move a saved copy to <id>/<title>.pdf. Returns its path, or None if there is none."""
+    current = find(directory, key)
+    if current is None:
+        return None
+    wanted = folder(directory) / key / filename(title)
+    if current == wanted:
+        return current
+    wanted.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        # A hard link never replaces an existing file, so a copy cannot be lost.
+        os.link(current, wanted)
+    except FileExistsError:
+        return current
+    os.unlink(current)
+    return wanted
 
 
 def decode(upload):
@@ -35,36 +104,45 @@ def decode(upload):
         raise ValueError("无法读取这个 PDF。") from None
 
 
-def store(directory, key, content, *, replace=False):
+def _temporary(directory, content):
     if not isinstance(content, (bytes, bytearray)) or not content.startswith(b"%PDF-"):
         raise ValueError(paper_text._INVALID)
     if len(content) > paper_text.MAX_PDF_BYTES:
         raise ValueError(paper_text._TOO_LARGE)
-    target = path(directory, key)
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".", suffix=".part", delete=False)
+    folder(directory).mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=folder(directory), prefix=".", suffix=".part", delete=False)
+    with tmp:
+        tmp.write(content)
+    return tmp.name
+
+
+def store(directory, key, content, title="", *, replace=False):
+    tmp = _temporary(directory, content)
     try:
-        with tmp:
-            tmp.write(content)
-        if replace:
-            os.replace(tmp.name, target)
-        else:
-            # A hard link fails if a copy appeared meanwhile, so annotations are never overwritten.
-            try:
-                os.link(tmp.name, target)
-            except FileExistsError:
-                raise ValueError(EXISTS) from None
+        current = find(directory, key)
+        if current and not replace:
+            raise ValueError(EXISTS)
+        if current:
+            os.replace(tmp, current)
+            return place(directory, key, title)
+        target = folder(directory) / key / filename(title)
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            # Fails if a copy appeared meanwhile, so annotations are never overwritten.
+            os.link(tmp, target)
+        except FileExistsError:
+            raise ValueError(EXISTS) from None
+        return target
     finally:
-        if os.path.exists(tmp.name):
-            os.unlink(tmp.name)
-    return target
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def save(paper, directory, *, pdf=None, replace=False, allow_download=True):
     """Keep a copy from arXiv or from an upload. Returns the file size in bytes."""
     if not isinstance(replace, bool):
         raise ValueError("无效的请求")
-    if not replace and path(directory, paper["id"]).exists():
+    if not replace and find(directory, paper["id"]):
         raise ValueError(EXISTS)
     if pdf is None:
         url = paper_text.source_url(paper)
@@ -75,7 +153,7 @@ def save(paper, directory, *, pdf=None, replace=False, allow_download=True):
         content = paper_text.download(url)
     else:
         content = decode(pdf)
-    store(directory, paper["id"], content, replace=replace)
+    store(directory, paper["id"], content, paper["f"][1], replace=replace)
     return len(content)
 
 
@@ -88,9 +166,9 @@ def opener(target, reveal=False):
     return ["xdg-open", str(target.parent if reveal else target)]
 
 
-def open_file(directory, key, *, reveal=False):
-    target = path(directory, key)
-    if not target.is_file():
+def open_file(directory, paper, *, reveal=False):
+    target = place(directory, paper["id"], paper["f"][1])
+    if target is None:
         raise ValueError(MISSING)
     cmd = opener(target, reveal)
     if not shutil.which(cmd[0]):
@@ -101,36 +179,32 @@ def open_file(directory, key, *, reveal=False):
 
 
 # --- Replication ---------------------------------------------------------
+# The remote keeps flat <id>.pdf files, so renaming a paper never duplicates it.
 # PDFs change when the reader highlights them, so unlike immutable event files
 # they need a three-way comparison. A manifest records the content hash both
 # sides agreed on at the last sync (the base). Whichever side differs from the
 # base changed; when both changed, the local copy wins and the other computer's
 # version is kept under conflicts/ so no highlights are lost. Nothing is deleted.
-import hashlib
-import json
-import re
-import time
-
-NAME = re.compile(r"[a-f0-9]{64}\.pdf")
+NAME = re.compile(r"([a-f0-9]{64})\.pdf")
 HASHES = {"md5": hashlib.md5, "sha1": hashlib.sha1, "sha256": hashlib.sha256}
 MANIFEST = ".sync.json"
 
 
-def _read_manifest(folder):
+def _read_manifest(path):
     try:
-        data = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+        data = json.loads((path / MANIFEST).read_text(encoding="utf-8"))
         return data if isinstance(data, dict) and isinstance(data.get("files"), dict) else {"files": {}}
     except (OSError, ValueError):
         return {"files": {}}
 
 
-def _write_manifest(folder, manifest):
-    tmp = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=folder, prefix=".", suffix=".part",
+def _write_manifest(path, manifest):
+    tmp = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path, prefix=".", suffix=".part",
                                       delete=False)
     try:
         with tmp:
             json.dump(manifest, tmp)
-        os.replace(tmp.name, folder / MANIFEST)
+        os.replace(tmp.name, path / MANIFEST)
     finally:
         if os.path.exists(tmp.name):
             os.unlink(tmp.name)
@@ -157,9 +231,9 @@ def _pick_kind(remote_files):
     return kinds[0] if kinds else "md5"
 
 
-def _fetch(remote, name, folder):
+def _fetch(remote, name, path):
     """Download into a temporary file and validate it before it can replace anything."""
-    tmp = tempfile.NamedTemporaryFile(dir=folder, prefix=".", suffix=".part", delete=False)
+    tmp = tempfile.NamedTemporaryFile(dir=path, prefix=".", suffix=".part", delete=False)
     tmp.close()
     try:
         remote.get(name, tmp.name)
@@ -174,20 +248,22 @@ def _fetch(remote, name, folder):
         raise
 
 
-def sync(directory, remote):
-    """Replicate pdfs/ with a remote folder. Returns the number of conflicts kept."""
-    folder = Path(directory) / "pdfs"
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    manifest = _read_manifest(folder)
+def sync(directory, remote, titles=None):
+    """Replicate saved copies with a remote folder. Returns the number of conflicts kept."""
+    titles = titles or {}
+    path = folder(directory)
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    manifest = _read_manifest(path)
     files = manifest["files"]
     remote_files = {n: h for n, h in remote.list().items() if NAME.fullmatch(n)}
     kind = _pick_kind(remote_files)
-    local_names = {p.name for p in folder.iterdir() if NAME.fullmatch(p.name) and p.is_file()}
     conflicts = 0
-    for name in sorted(local_names | set(remote_files)):
+    for key in sorted(keys(directory) | {n[:-4] for n in remote_files}):
+        name = key + ".pdf"
+        title = titles.get(key, "")
         entry = files.setdefault(name, {})
-        file = folder / name
-        local = _local_hash(file, kind, entry) if name in local_names else None
+        file = place(directory, key, title) if title else find(directory, key)
+        local = _local_hash(file, kind, entry) if file else None
         theirs = (remote_files.get(name) or {}).get(kind)
         base = entry.get("base") if entry.get("kind") == kind else None
         if local and local == theirs:
@@ -196,9 +272,11 @@ def sync(directory, remote):
             remote.put(str(file), name)                      # only this computer changed
             entry["base"] = local
         elif theirs and (local is None or local == base):
-            tmp = _fetch(remote, name, folder)               # only the other computer changed
+            tmp = _fetch(remote, name, path)                 # only the other computer changed
             try:
-                if local is None:
+                if file is None:
+                    file = path / key / filename(title)
+                    file.parent.mkdir(mode=0o700, exist_ok=True)
                     try:
                         os.link(tmp, file)                   # a new local save always wins
                     except FileExistsError:
@@ -213,11 +291,12 @@ def sync(directory, remote):
             entry.pop("stamp", None)
             entry["base"] = _local_hash(file, kind, entry)
         else:                                                # both changed: keep both
-            tmp = _fetch(remote, name, folder)
-            (folder / "conflicts").mkdir(mode=0o700, exist_ok=True)
-            os.replace(tmp, folder / "conflicts" / f"{name[:-4]}-{time.strftime('%Y%m%d-%H%M%S')}.pdf")
+            tmp = _fetch(remote, name, path)
+            (path / "conflicts").mkdir(mode=0o700, exist_ok=True)
+            stem = filename(title or key)[:-4]
+            os.replace(tmp, path / "conflicts" / f"{stem} (另一台电脑 {time.strftime('%Y%m%d-%H%M%S')}).pdf")
             remote.put(str(file), name)
             entry["base"] = local
             conflicts += 1
-        _write_manifest(folder, manifest)
+        _write_manifest(path, manifest)
     return conflicts
