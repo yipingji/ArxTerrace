@@ -23,6 +23,7 @@ from paper_presentations import OVERRIDES, presentations
 from keywords import enrich
 from preferences import DEFAULTS, apply_rules, library_path, parse_rules, read_settings, save_settings
 import deep_read
+import paper_pdf
 import citation_import
 
 BASE = Path(__file__).resolve().parent
@@ -487,6 +488,24 @@ def read_paper(req):
         deep_read.READING.release()
 
 
+def pdf_action(req):
+    key, action = req.get("id"), req.get("action")
+    if not isinstance(key, str) or not re.fullmatch("[a-f0-9]{64}", key):
+        raise ValueError("请选择一篇有效的论文。")
+    if action not in ("save", "open", "reveal"):
+        raise ValueError("无效的请求")
+    with lock:
+        paper = snapshot()[0].get(key)
+    if not paper:
+        raise Conflict("论文已更新，请刷新文献库后重试。")
+    if action == "save":
+        size = paper_pdf.save(paper, DATA, pdf=req.get("pdf"), replace=req.get("replace", False),
+                              allow_download=not sync_info.get("demo"))
+        return dict(id=key, hasPdf=True, size=size)
+    paper_pdf.open_file(DATA, key, reveal=action == "reveal")
+    return dict(id=key, hasPdf=True)
+
+
 def import_paper(source):
     identifier = parse_arxiv(source)
 
@@ -636,6 +655,8 @@ def api():
     for p in items:
         if (readings / (p["id"] + ".json")).is_file():
             p["hasReading"] = True
+        if paper_pdf.path(DATA, p["id"]).is_file():
+            p["hasPdf"] = True
         p.update(paper_labels(p))
         p["presentations"] = presentations(p)
         p.update(facets(p))
@@ -712,11 +733,11 @@ class Handler(BaseHTTPRequestHandler):
                 request_sync()
                 result = sync_info.copy()
             return self.reply(result)
-        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read"):
+        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf"):
             return self.reply("路径不存在", 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            limit = deep_read.MAX_UPLOAD + 4096 if self.path == "/deep-read" else MAX_SIZE
+            limit = deep_read.MAX_UPLOAD + 4096 if self.path in ("/deep-read", "/pdf") else MAX_SIZE
             if not 0 < size <= limit:
                 return self.reply("无效的请求长度", 413)
             req = json.loads(self.rfile.read(size))
@@ -732,6 +753,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = read_paper(req)
             elif self.path == "/import-file":
                 result = import_file(req)
+            elif self.path == "/pdf":
+                result = pdf_action(req)
             elif self.path == "/import":
                 result = import_paper(req.get("source"))
             else:
@@ -745,6 +768,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply("精读失败，请检查本地存储空间和 Codex 登录状态。", 502)
             if self.path == "/chat":
                 return self.reply("问答服务暂时不可用", 502)
+            if self.path == "/pdf":
+                logging.exception("处理本机 PDF 失败")
+                return self.reply("PDF 保存或打开失败，请检查存储空间和权限。", 500)
             if self.path == "/import":
                 logging.exception("收录论文失败")
                 return self.reply("暂时无法收录，请重试或手动填写论文资料", 502)

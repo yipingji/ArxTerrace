@@ -23,6 +23,59 @@ function deepButton(p){
     tr('用 ChatGPT 阅读 PDF 文字、总结方法并自动补充关键词','Use ChatGPT to analyze the PDF text, summarize the method and add keywords'))
 }
 
+// A local copy is highlighted in the reader's own PDF app, which writes annotations
+// into the file. Replacing it is always an explicit choice.
+const isMac=/Mac/i.test(navigator.platform||navigator.userAgent)
+function pdfButtons(p){
+  return p.hasPdf?btn('pdf-open',icon('file')+tr('打开 PDF 高亮','Open PDF to highlight'),'','secondary',
+      tr('用本机的 PDF 阅读器打开，高亮和批注直接保存在文件里','Opens in your PDF app. Highlights and notes are saved in the file.')):
+    btn('pdf-save',icon('file')+tr('保存 PDF 到本机','Save PDF locally'),'','secondary',
+      tr('保存原文副本，之后可以在 PDF 阅读器里高亮','Keep a copy of the paper to highlight in your PDF app'))
+}
+
+function pdfLinks(p){
+  if(!p.hasPdf)return ''
+  return `<p class="pdf-links muted">${tr('本机 PDF','Local PDF')} · ${btn('pdf-reveal',isMac?tr('在 Finder 中显示','Show in Finder'):tr('打开所在文件夹','Show in folder'),'','link')}
+    · ${btn('pdf-replace',tr('替换','Replace'),'','link',tr('换成另一份 PDF，会丢失现有高亮','Use another PDF. Existing highlights are lost.'))}</p>`
+}
+
+async function openPdf(p,action){
+  await api('/pdf',{id:p.id,action})
+  if(action==='open')toast(tr('已在 PDF 阅读器中打开。高亮后在阅读器里保存即可。','Opened in your PDF app. Save there after highlighting.'))
+}
+
+async function savePdf(p){
+  if(!isArxiv(p.f[11]||'')&&!p.sources?.arxiv)return choosePdf(p)
+  if(demoMode)return choosePdf(p)
+  toast(tr('正在从 arXiv 下载 PDF…','Downloading the PDF from arXiv…'))
+  try{
+    await api('/pdf',{id:p.id,action:'save'})
+  }catch(err){
+    if(err.message===translateError('没有可下载的 arXiv 原文，请选择这篇论文的 PDF。'))return choosePdf(p)
+    throw err
+  }
+  await load(true)
+  await openPdf(p,'open')
+}
+
+function choosePdf(p,replace=false){
+  rowDialog(replace?tr('替换本机 PDF','Replace local PDF'):tr('保存 PDF 到本机','Save PDF locally'),
+    `<h3 class="deep-title">${esc(p.f[1])}</h3>
+    <p>${tr('选择这篇论文的 PDF 文件。保存后可在 PDF 阅读器里高亮，副本只保存在本机。','Choose this paper’s PDF. The copy stays on this computer and opens in your PDF app for highlighting.')}</p>
+    ${replace?`<p class="deep-warning">${tr('替换会丢失原文件里的高亮和批注。','Replacing it discards the highlights and notes in the current file.')}</p>`:''}
+    <label class="deep-file">${tr('选择 PDF','Choose PDF')}<input type="file" accept=".pdf,application/pdf"></label>`,'')
+  $('#dialog-form input[type=file]').onchange=async e=>{
+    const file=e.target.files[0]
+    if(!file)return
+    try{
+      await api('/pdf',{id:p.id,action:'save',pdf:await pdfUpload(file),replace})
+      modal.close()
+      await load(true)
+      await openPdf(p,'open')
+    }catch(err){failure(err)}
+  }
+}
+
 function startReading(){
   if(demoMode)return toast(tr('离线演示库不调用 GPT。使用自己的文献库请运行 python3 app.py','GPT is disabled in the offline demo. Run python3 app.py to open your own library.'))
   const papers=targets()
@@ -161,7 +214,7 @@ function updateReading(){
 }
 
 function readingResult(r,running){
-  const source=r.manual?tr('本地 PDF','Local PDF'):'arXiv PDF'
+  const source=r.localCopy?tr('本机保存的 PDF','Saved local PDF'):r.manual?tr('本地 PDF','Local PDF'):'arXiv PDF'
   const language=r.language==='en'?'en':'zh'
   const reportLanguage=language==='en'?tr('英文报告','English report'):tr('中文报告','Chinese report')
   const coverage=tr(`已读 ${r.pagesRead}/${r.pageCount} 页文字`,`Text from ${r.pagesRead}/${r.pageCount} pages`)

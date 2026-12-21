@@ -157,6 +157,8 @@ article .icon{margin-right:-6px}
 .action-row>*{font-size:13px;padding:7px 11px}
 .reading{gap:12px;flex-wrap:wrap}
 .reading small{font-size:12px}
+.pdf-links{margin:8px 0 0;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pdf-links button.link{padding:0}
 .toggle{display:inline-flex;background:#0e1117;padding:3px;border-radius:9px}
 .toggle button{font-size:13px;color:var(--muted);padding:4px 14px}
 .block{margin:13px 0;border-block:1px solid var(--line);padding:9px 0 13px}

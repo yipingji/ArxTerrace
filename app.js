@@ -642,11 +642,13 @@ function renderDetail(){
   <p class="muted authors">${esc(f[2])}</p>
   <div class="action-row">
     ${/^https?:\/\//i.test(f[11])?`<a class="primary" href="${esc(f[11])}" target="_blank" rel="noopener noreferrer">${tr('打开原文','Open paper')}${icon('out')}</a>`:''}
+    ${pdfButtons(p)}
     ${deepButton(p)}
     ${btn('relations-view',relationsOnly?tr('返回详情','Details'):tr('关联论文','Related'),'',relationsOnly?'on secondary':'secondary')}
     ${btn('related',icon('graph')+tr('图谱','Graph'),p.id,'secondary')}</div>
   <div class="paper-data" ${relationsOnly?'hidden':''}>
   <div class="reading"><div class="toggle">${states.map(s=>btn('state',uiLabel(s),s,s===p.state?'on':'')).join('')}</div></div>
+  ${pdfLinks(p)}
   <div class="block"><div class="block-title"><h3>${tr('分类与关键词','Labels & keywords')}</h3>${btn('classify',icon('edit')+tr('快速分类','Quick edit'),'groups','link')}</div>
     ${pills(p,'groups')}${pills(p,'models')}${pills(p,'categories')}${pills(p,'datasets')}${pills(p,'tags')}
   </div>
@@ -1262,6 +1264,10 @@ async function act(action,v,b,e){
     case 'deep-refresh':return retryReading()
     case 'deep-undo':return undoReading()
     case 'deep-copy':return copyReading(b)
+    case 'pdf-open':return openPdf(p,'open')
+    case 'pdf-reveal':return openPdf(p,'reveal')
+    case 'pdf-save':return savePdf(p)
+    case 'pdf-replace':return choosePdf(p,true)
     case 'help':return help()
     case 'undo':if(undo)return commit(undo,tr('已撤销','Undone'),false,false)
   }

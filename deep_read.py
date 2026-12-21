@@ -1,4 +1,5 @@
-"""On-demand, page-grounded paper reports. Raw PDFs and prompts are never cached."""
+"""On-demand, page-grounded paper reports. Prompts are never cached, and PDFs only
+when the reader keeps a copy for highlighting (see paper_pdf)."""
 import base64
 import binascii
 import datetime
@@ -180,7 +181,11 @@ def report(paper, directory, *, refresh=False, pdf=None, cached_only=False, lang
         raise ValueError("本机报告已失效或题名、来源已变更，请核对后点「重新精读」。")
     if not gpt.chat_enabled():
         raise ValueError("未找到 Codex，请安装并用 ChatGPT 登录。")
-    if pdf is None:
+    local = directory / "pdfs" / (paper["id"] + ".pdf")
+    if pdf is None and local.is_file():
+        # Prefer the reader's own copy: no download, and pages match their highlights.
+        pages = paper_text.extract_pages(local.read_bytes())
+    elif pdf is None:
         if not url:
             raise ValueError("没有可核对的 arXiv 原文，请选择这篇论文的 PDF。")
         pages = paper_text.read_pages(url)
@@ -192,6 +197,7 @@ def report(paper, directory, *, refresh=False, pdf=None, cached_only=False, lang
         except (binascii.Error, ValueError):
             raise ValueError("无法读取这个 PDF。") from None
         pages = paper_text.extract_pages(content)
-    result = dict(analyze(paper, pages, language), title=paper["f"][1], source=url, manual=pdf is not None)
+    result = dict(analyze(paper, pages, language), title=paper["f"][1], source=url,
+                  manual=pdf is not None or not url, localCopy=pdf is None and local.is_file())
     store(path, result)
     return dict(result, cached=False)

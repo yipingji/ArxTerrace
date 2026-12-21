@@ -140,6 +140,11 @@ def extract_pages(pdf_bytes):
     return [page.strip() for page in text.removesuffix("\f").split("\f")]
 
 
+def download(url):
+    """Fetch only the canonical HTTPS URL returned by source_url."""
+    return _download(url)
+
+
 def read_pages(url):
     """Read only the canonical HTTPS URL returned by source_url."""
     return extract_pages(_download(url))

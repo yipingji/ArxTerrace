@@ -45,6 +45,10 @@ Run the command for the desired mode from the directory containing `app.py`.
 - **arXiv.** In [Add papers](http://127.0.0.1:18744/#add), enter one or more arXiv identifiers or links, separated by spaces, commas, or line breaks. Confirm to retrieve metadata. The import queue processes papers sequentially and supports retries. Abstract, PDF, and HTML links for different versions of the same arXiv paper share one record.
 - **Other sources.** Enter a title and an optional HTTP or HTTPS URL in the manual form. The application saves the link without fetching the page.
 
+### Local PDFs and highlighting
+
+In a paper's details, choose **Save PDF locally**. Papers with an arXiv link are downloaded; for others, choose the file. **Open PDF to highlight** opens the copy in your system PDF app (Preview on macOS), which saves highlights and notes into the file. Set `ARXTERRACE_PDF_APP=Skim` in `~/.config/arxterrace.env` to use another app on macOS. A saved copy is only overwritten when you choose **Replace**, and GPT Deep Read reads it instead of downloading the paper again.
+
 ### Bibliography import
 
 Choose **Add papers → [Import a bibliography](http://127.0.0.1:18744/#import)**. Select or drop a UTF-8 BibTeX, RIS or CSV export from Zotero, EndNote or another tool. Preview a single file of up to 4 MiB and 2,000 records. A CSV needs a `Title` column. The dialog includes a CSV template. Review the list and select **Import selected** to add the checked papers.
@@ -89,6 +93,7 @@ Open [the second library](http://127.0.0.1:18745/). Set `ARXTERRACE_PORT=18745` 
 | `events/` | Paper records and edits, including notes, stars and reading progress | When enabled |
 | `settings.json` | Library name, default view, sort order and topic rules | Local only |
 | `readings/` | Saved GPT reports and supporting excerpts | Local only |
+| `pdfs/` | Paper PDFs saved locally, with your highlights and notes | Local only |
 | `drive.json` | Optional remote folder configuration | Local only |
 
 For a backup, stop the service and copy the **whole data directory** to a private location. Keep that directory outside your source tree. Browser preferences such as language and panel width live in the browser.
