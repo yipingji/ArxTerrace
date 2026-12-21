@@ -27,12 +27,25 @@ if [ "$before" = "$(git rev-parse HEAD)" ]; then
 fi
 
 unit=arxterrace.service
-if systemctl --user is-active --quiet "$unit" 2>/dev/null &&
-   workdir=$(systemctl --user show --property=WorkingDirectory --value "$unit" 2>/dev/null) &&
-   [ "$workdir" = "$project" ]; then
-    systemctl --user restart "$unit" ||
-        die '代码已更新，服务重启失败。请检查 systemctl --user status arxterrace.service。'
-    echo '代码已更新，服务已重启。请刷新浏览器。'
-else
-    echo '代码已更新，无法确认此目录有正在运行的服务。请按原方式重启 ArxTerrace，再刷新浏览器。'
+label=io.github.arxterrace
+agent="$HOME/Library/LaunchAgents/$label.plist"
+if command -v systemctl >/dev/null 2>&1; then
+    if systemctl --user is-active --quiet "$unit" 2>/dev/null &&
+       workdir=$(systemctl --user show --property=WorkingDirectory --value "$unit" 2>/dev/null) &&
+       [ "$workdir" = "$project" ]; then
+        systemctl --user restart "$unit" ||
+            die '代码已更新，服务重启失败。请检查 systemctl --user status arxterrace.service。'
+        echo '代码已更新，服务已重启。请刷新浏览器。'
+        exit 0
+    fi
+elif command -v launchctl >/dev/null 2>&1 && [ -f "$agent" ]; then
+    # macOS agent written by install-macos.sh.
+    if workdir=$(plutil -extract WorkingDirectory raw -o - "$agent" 2>/dev/null) &&
+       [ "$workdir" = "$project" ] && launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+        launchctl kickstart -k "gui/$(id -u)/$label" ||
+            die '代码已更新，服务重启失败。请查看 ~/Library/Logs/ArxTerrace.log。'
+        echo '代码已更新，服务已重启。请刷新浏览器。'
+        exit 0
+    fi
 fi
+echo '代码已更新，无法确认此目录有正在运行的服务。请按原方式重启 ArxTerrace，再刷新浏览器。'

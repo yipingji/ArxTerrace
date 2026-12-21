@@ -155,7 +155,7 @@ const errorTranslations={
   "PDF 下载不完整，请重试。":"The PDF download was incomplete. Please try again.",
   "下载 arXiv PDF 超时，请稍后重试。":"The arXiv PDF download timed out. Please try again later.",
   "无法连接 arXiv 下载 PDF，请检查网络。":"Could not connect to arXiv to download the PDF. Check your connection.",
-  "提取 PDF 文字需要 pdftotext 和 prlimit，请安装 poppler-utils 和 util-linux。":"PDF extraction requires pdftotext and prlimit. Install poppler-utils and util-linux.",
+  "提取 PDF 文字需要 pdftotext。macOS 用 brew install poppler 安装，Debian / Ubuntu 安装 poppler-utils 和 util-linux。":"PDF extraction requires pdftotext. On macOS run brew install poppler; on Debian or Ubuntu install poppler-utils and util-linux.",
   "PDF 提取的文字超过 4 MiB，请选择较短的文件。":"Extracted text exceeds 4 MiB. Choose a shorter PDF.",
   "PDF 提取超时，请检查文件或稍后重试。":"PDF extraction timed out. Check the file or try again later.",
   "PDF 中没有可提取的正文，扫描件需先做文字识别。":"No text could be extracted. Scanned PDFs need OCR first.",

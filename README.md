@@ -4,11 +4,11 @@
 
 [简体中文](README.zh-CN.md) · [Installation](#installation-and-setup) · [Features](#feature-overview) · [Agent integration](#cli-and-agent-integration) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-ArxTerrace is a local-first literature manager for Linux. It imports papers from arXiv and bibliography files, organizes them by research topic, and compares papers by method or research question. Papers, reading notes, and settings remain on the local device by default.
+ArxTerrace is a local-first literature manager for Linux and macOS. It imports papers from arXiv and bibliography files, organizes them by research topic, and compares papers by method or research question. Papers, reading notes, and settings remain on the local device by default.
 
 ## Installation and setup
 
-ArxTerrace requires Linux, Python 3.10 or later, and a modern browser. The core application uses the Python standard library and bundled web assets. It requires no build step, account, or API key.
+ArxTerrace requires Linux or macOS, Python 3.10 or later (the Python 3.9 bundled with macOS Command Line Tools also passes the test suite), and a modern browser. The core application uses the Python standard library and bundled web assets. It requires no build step, account, or API key.
 
 Download and extract the source archive, or clone the repository for Git-based updates.
 
@@ -24,6 +24,7 @@ Run the command for the desired mode from the directory containing `app.py`.
 | Personal library | `python3 app.py` | [Open the local library](http://127.0.0.1:18744/) |
 | Offline demo | `python3 demo.py` | Open the local URL printed in the terminal |
 | Desktop launcher | `./install.sh` | Launch ArxTerrace from the application menu. Requires a systemd user session and `curl`. |
+| macOS launcher | `./install-macos.sh` | Open **ArxTerrace** from `~/Applications` or Spotlight. Starts at login through launchd. |
 
 **Personal library.** The first launch creates an empty library. Keep the terminal open while the server is running. Press **Ctrl+C** to stop the server. Saved records persist across restarts.
 
@@ -32,6 +33,8 @@ Run the command for the desired mode from the directory containing `app.py`.
 **Interface language.** Select **EN** for English or **中** for Chinese. The browser stores the preference. Switching languages preserves the original text of papers, notes, tags, and existing reports.
 
 **Desktop service.** Stop any foreground server before running `./install.sh`. The installer creates a user service and an application menu entry. Run it again after moving the project directory. To stop the service and disable automatic startup, run `systemctl --user disable --now arxterrace.service`. This preserves the library.
+
+**macOS.** Stop any foreground server before running `./install-macos.sh`. It writes a launchd agent to `~/Library/LaunchAgents/io.github.arxterrace.plist`, logs to `~/Library/Logs/ArxTerrace.log`, and reads optional `KEY=value` settings such as `ARXTERRACE_PORT` from `~/.config/arxterrace.env`. Run it again after moving the project directory. `./install-macos.sh --uninstall` removes the agent and the app and preserves the library. `./update.sh` restarts the agent after an update.
 
 ## Feature overview
 
@@ -141,7 +144,7 @@ Both features use a local Codex installation signed in with ChatGPT and consume 
 
 Neither feature sends the contents of your notes automatically. Keywords saved from note hashtags count as shared metadata. Reports stay on this computer, and the app does not retain the PDF. Reopening a saved report reuses the original text and language.
 
-PDF reading requires `pdftotext` and `prlimit`, available from `poppler-utils` and `util-linux` on Debian and Ubuntu. Use a PDF with a text layer, up to 32 MiB. Extraction is limited to 4 MiB of text. The report flags excerpts for documents exceeding 140,000 characters or 500 pages of text.
+PDF reading requires `pdftotext`: `brew install poppler` on macOS, or `poppler-utils` and `util-linux` (for `prlimit`) on Debian and Ubuntu. Without `prlimit`, the same CPU and output limits are applied through Python's `resource` module. Use a PDF with a text layer, up to 32 MiB. Extraction is limited to 4 MiB of text. The report flags excerpts for documents exceeding 140,000 characters or 500 pages of text.
 
 ## Development
 

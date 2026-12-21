@@ -1,6 +1,7 @@
 """Synthetic PDFs and mocked arXiv responses, isolated from the user's library."""
 import shutil
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -116,7 +117,7 @@ class SourceTests(unittest.TestCase):
         self.extract.assert_not_called()
 
 
-@unittest.skipUnless(shutil.which("pdftotext") and shutil.which("prlimit"), "requires poppler-utils and util-linux")
+@unittest.skipUnless(shutil.which("pdftotext"), "requires poppler (pdftotext)")
 class ExtractionTests(unittest.TestCase):
     def test_real_extraction_preserves_blank_pages(self):
         pages = ["", "A synthetic introduction", "", "Section 4.1 - Results", ""]
@@ -141,3 +142,20 @@ class ExtractionTests(unittest.TestCase):
     def test_missing_dependencies(self):
         with patch.object(shutil, "which", return_value=None), self.assertRaisesRegex(ValueError, "poppler-utils"):
             pdf.extract_pages(fixture("example"))
+
+
+class LimitTests(unittest.TestCase):
+    def test_shim_limits_without_prlimit(self):
+        with patch.object(pdf.shutil, "which", return_value=None):
+            cmd = pdf._limited("/bin/echo")
+            probe_cmd = pdf._limited(sys.executable)
+        self.assertEqual(cmd[:3], [sys.executable, "-I", "-c"])
+        result = subprocess.run(cmd + ["ok"], capture_output=True, text=True, timeout=10)
+        self.assertEqual((result.returncode, result.stdout), (0, "ok\n"))
+        code = "import resource; print(resource.getrlimit(resource.RLIMIT_FSIZE)[0])"
+        probe = subprocess.run(probe_cmd + ["-c", code], capture_output=True, text=True, timeout=10)
+        self.assertEqual(int(probe.stdout), pdf._MAX_TEXT_BYTES + 1)
+
+    def test_prlimit_preferred_when_present(self):
+        with patch.object(pdf.shutil, "which", return_value="/usr/bin/prlimit"):
+            self.assertEqual(pdf._limited("/x/pdftotext")[0], "/usr/bin/prlimit")

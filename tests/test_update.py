@@ -99,3 +99,37 @@ esac
     def test_restart_failure_is_reported_after_update(self):
         self.assertIn("重启失败", self.update(success=False, FAIL_RESTART="1"))
         self.assertEqual((self.repo / "version").read_text(), "v2")
+
+
+@unittest.skipUnless(shutil.which("git") and shutil.which("plutil"), "macOS launchd updater test")
+class LaunchdUpdateTests(UpdateTests):
+    """Same scenarios with the agent from install-macos.sh and a fake launchctl."""
+    def setUp(self):
+        super().setUp()
+        (self.home / "systemctl").unlink()
+        fake = self.home / "launchctl"
+        fake.write_text("""#!/bin/sh
+case "$1" in
+    print) exit "${INACTIVE:-0}" ;;
+    kickstart) echo "${3##*/}" >> "$HOME/restarts"; exit "${FAIL_RESTART:-0}" ;;
+    *) exit 1 ;;
+esac
+""")
+        fake.chmod(0o700)
+        agent = self.home / "Library/LaunchAgents/io.github.arxterrace.plist"
+        agent.parent.mkdir(parents=True)
+        self.agent = agent
+        self.write_agent(self.repo)
+
+    def write_agent(self, workdir):
+        import plistlib
+        with open(self.agent, "wb") as f:
+            plistlib.dump({"Label": "io.github.arxterrace", "WorkingDirectory": str(workdir)}, f)
+
+    def update(self, success=True, **env):
+        if "WORKDIR" in env:
+            self.write_agent(env["WORKDIR"])
+        output = super().update(success, **env)
+        if self.log.exists():
+            self.log.write_text(self.log.read_text().replace("io.github.arxterrace", "arxterrace.service"))
+        return output

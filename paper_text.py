@@ -3,6 +3,7 @@ from http.client import HTTPException, HTTPSConnection
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -13,6 +14,29 @@ _MAX_TEXT_BYTES = 4 * 1024 * 1024
 _PDF_ROOT = "https://arxiv.org/pdf/"
 _TOO_LARGE = "PDF 超过 32 MiB，未读取。"
 _INVALID = "无法解析 PDF，请检查文件是否完整、加密或损坏。"
+_MISSING = ("提取 PDF 文字需要 pdftotext。macOS 用 brew install poppler 安装，"
+            "Debian / Ubuntu 安装 poppler-utils 和 util-linux。")
+# Without util-linux (macOS), apply the same limits in a short-lived interpreter that then execs
+# the parser. RLIMIT_AS is not enforced on every platform, so each limit is best effort except CPU
+# and file size, which bound the work and the output on both Linux and macOS.
+_LIMIT_SHIM = """import os, resource, sys
+for name, value in (("RLIMIT_AS", 536870912), ("RLIMIT_CPU", 15), ("RLIMIT_CORE", 0),
+                    ("RLIMIT_FSIZE", int(sys.argv[1]))):
+    try:
+        resource.setrlimit(getattr(resource, name), (value, value))
+    except (AttributeError, ValueError, OSError):
+        if name in ("RLIMIT_CPU", "RLIMIT_FSIZE"):
+            raise
+os.execv(sys.argv[2], sys.argv[2:])
+"""
+
+
+def _limited(parser):
+    limits = shutil.which("prlimit")
+    if limits:
+        return [limits, "--as=536870912", "--cpu=15", "--core=0", f"--fsize={_MAX_TEXT_BYTES + 1}",
+                "--", parser]
+    return [sys.executable, "-I", "-c", _LIMIT_SHIM, str(_MAX_TEXT_BYTES + 1), parser]
 
 
 def _id_version(value):
@@ -91,12 +115,11 @@ def extract_pages(pdf_bytes):
         raise ValueError(_INVALID)
     if len(pdf_bytes) > MAX_PDF_BYTES:
         raise ValueError(_TOO_LARGE)
-    parser, limits = shutil.which("pdftotext"), shutil.which("prlimit")
-    if not parser or not limits:
-        raise ValueError("提取 PDF 文字需要 pdftotext 和 prlimit，请安装 poppler-utils 和 util-linux。")
+    parser = shutil.which("pdftotext")
+    if not parser:
+        raise ValueError(_MISSING)
     # Bound output on disk, not in a PIPE, and avoid preexec_fn in the multithreaded server.
-    cmd = [limits, "--as=536870912", "--cpu=15", "--core=0", f"--fsize={_MAX_TEXT_BYTES + 1}",
-           "--", parser, "-enc", "UTF-8", "-eol", "unix", "-", "-"]
+    cmd = _limited(parser) + ["-enc", "UTF-8", "-eol", "unix", "-", "-"]
     try:
         with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryFile(dir=cwd) as output:
             result = subprocess.run(cmd, cwd=cwd, env={"LANG": "C.UTF-8"}, input=pdf_bytes,

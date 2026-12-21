@@ -4,11 +4,11 @@
 
 [English](README.md) · [使用指南](docs/guide.zh-CN.md) · [Agent 接入](#agent) · [MCP 配置](MCP.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 
-ArxTerrace 是一款面向 Linux 的本地文献管理工具，支持从 arXiv 和文献文件批量导入论文，按研究方向组织文献，并从研究问题和方法两个维度比较论文。文献记录、阅读笔记和设置默认保存在本机。
+ArxTerrace 是一款面向 Linux 和 macOS 的本地文献管理工具，支持从 arXiv 和文献文件批量导入论文，按研究方向组织文献，并从研究问题和方法两个维度比较论文。文献记录、阅读笔记和设置默认保存在本机。
 
 ## 安装与运行
 
-运行 ArxTerrace 需要 Linux、Python 3.10 或更高版本，以及现代浏览器。核心功能仅依赖 Python 标准库和内置网页资源，无需安装 Node.js、登录账号或配置 API 密钥。
+运行 ArxTerrace 需要 Linux 或 macOS、Python 3.10 或更高版本（macOS 命令行工具自带的 Python 3.9 也能通过全部测试），以及现代浏览器。核心功能仅依赖 Python 标准库和内置网页资源，无需安装 Node.js、登录账号或配置 API 密钥。
 
 下载并解压源码包，或使用 Git 克隆仓库以便后续更新。
 
@@ -24,10 +24,12 @@ cd ArxTerrace
 | 个人文献库 | `python3 app.py` | [打开本地文献库](http://127.0.0.1:18744/) |
 | 离线演示 | `python3 demo.py` | 访问终端显示的本机地址 |
 | 桌面启动器 | `./install.sh` | 从应用菜单启动。需支持用户级 systemd 并安装 `curl`。 |
+| macOS 启动器 | `./install-macos.sh` | 从「应用程序」或 Spotlight 打开 **ArxTerrace**，登录后由 launchd 自动运行。 |
 
 - **个人文献库** 首次启动时创建空库。选择示例论文仅预填链接，确认收录后才访问 arXiv。按 **Ctrl+C** 停止前台服务，已保存的文献在重启后仍可访问。
 - **离线演示** 使用独立的临时目录，内含 10 篇虚构论文。演示期间禁用同步、在线收录和 GPT 请求。按 **Ctrl+C** 正常退出后清空演示数据。
 - **桌面启动器** 安装前请先停止前台服务。安装脚本会创建用户级服务和应用菜单入口，并启用登录后自动启动。
+- **macOS** 安装前先停止前台服务。脚本写入 `~/Library/LaunchAgents/io.github.arxterrace.plist`，日志在 `~/Library/Logs/ArxTerrace.log`，可在 `~/.config/arxterrace.env` 中按 `KEY=value` 设置 `ARXTERRACE_PORT` 等变量。移动项目目录后重新运行。`./install-macos.sh --uninstall` 移除服务和应用入口，保留文献数据。`./update.sh` 更新后会自动重启该服务。
 - **界面语言** 通过顶部的 **EN** 或 **中** 切换，偏好保存在浏览器中。语言切换不修改文献、笔记、标签或已有报告。新精读报告按当前界面语言生成。
 
 ## 功能概览
@@ -76,7 +78,7 @@ ARXTERRACE_DATA_DIR="$HOME/.local/share/arxterrace-work" ARXTERRACE_PORT=18745 p
 
 GPT 功能需要本机 Codex 已用 ChatGPT 账号登录，会使用该账号的可用额度。问答发送所选元数据和对话。精读发送题名、已有关键词和 PDF 提取文字。两者都不自动发送个人笔记正文。笔记中主动保存为标签的内容属于元数据。请先确认论文允许发送给所选服务。
 
-精读依赖 `pdftotext` 和 `prlimit`，在 Debian / Ubuntu 上由 `poppler-utils` 与 `util-linux` 提供。单份 PDF 上限 32 MiB，提取文字上限 4 MiB。扫描件需先识别文字。超过 14 万字符或 500 个含文字的页面时会节选。程序核对关键词引文是否出现在标注页，仍需人工判断术语是否准确。
+精读依赖 `pdftotext`：macOS 用 `brew install poppler` 安装，Debian / Ubuntu 安装 `poppler-utils` 与 `util-linux`（提供 `prlimit`）。没有 `prlimit` 时，改用 Python `resource` 模块施加相同的 CPU 和输出上限。单份 PDF 上限 32 MiB，提取文字上限 4 MiB。扫描件需先识别文字。超过 14 万字符或 500 个含文字的页面时会节选。程序核对关键词引文是否出现在标注页，仍需人工判断术语是否准确。
 
 <a id="agent"></a>
 
