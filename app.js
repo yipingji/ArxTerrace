@@ -1090,6 +1090,9 @@ async function openSettings(){
         <option value="home">${tr('浏览','Browse')}</option><option value="list">${tr('文献库','Library')}</option><option value="graph">${tr('关系图','Graph')}</option>
       </select></label>
       <label>${tr('默认排序','Default sort')}<select class="text" name="sort">${$('#sort').innerHTML}</select></label>
+      <label>${tr('分类与关键词','Topics & keywords')}<select class="text" name="labelLanguage">
+        <option value="en">English</option><option value="auto">${tr('跟随界面语言','Match interface')}</option><option value="zh">中文</option>
+      </select></label>
     </div>
     <label class="field">${tr('自定义研究方向','Custom topics')}
       <textarea class="text" name="rules" rows="4" placeholder="${tr('信息检索 = retrieval, RAG, 检索&#10;图学习 = graph neural network, GNN','Retrieval = retrieval, RAG&#10;Graph learning = graph neural network, GNN')}" maxlength="4096" spellcheck="false">${esc(settings.rules)}</textarea>
@@ -1104,11 +1107,16 @@ async function openSettings(){
     </details>`}`,tr('保存设置','Save settings'))
   modal.querySelector('[name="startPage"]').value=settings.startPage
   modal.querySelector('[name="sort"]').value=settings.sort
+  modal.querySelector('[name="labelLanguage"]').value=labelLanguage
   $('#error').textContent=translateError(settingsError)
   submitHandler(async form=>{
     saving=true
     try{
-      const saved=await api('/settings',Object.fromEntries(form))
+      const values=Object.fromEntries(form)
+      // A display preference for this browser. settings.json keeps library settings only.
+      setLabelLanguage(values.labelLanguage)
+      delete values.labelLanguage
+      const saved=await api('/settings',values)
       modal.close()
       $('#sort').value=saved.sort
       await load(true)

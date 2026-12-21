@@ -35,6 +35,8 @@ withBrowser('batch', async (newPage, url) => {
   page.on('request', request => {
     if (request.method() === 'POST') posts.push(new URL(request.url()).pathname)
   })
+  // These checks cover Chinese labels in the Chinese interface. English labels are the default.
+  await page.addInitScript(() => localStorage.setItem('arxterrace.labelLanguage', 'auto'))
   await page.goto(url)
   await page.locator('#home .recent-row').first().waitFor()
   const detail = page.locator('#detail')

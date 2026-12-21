@@ -4,7 +4,21 @@ let locale = 'zh'
 try { if(localStorage.getItem('arxterrace.language')==='en')locale='en' } catch {}
 const currentLanguage=()=>locale
 const tr=(zh,en)=>locale==='en'?en:zh
-const uiLabel=value=>locale==='en'&&Object.hasOwn(labelTranslations,value)?labelTranslations[value]:value
+// Topics and keywords can be shown in English while the interface stays in Chinese.
+// Reading states always follow the interface. Stored values never change.
+const labelLanguages=['en','auto','zh']
+let labelLanguage='en'
+try { const saved=localStorage.getItem('arxterrace.labelLanguage'); if(labelLanguages.includes(saved))labelLanguage=saved } catch {}
+const readingStateLabels=new Set(['未读','在读','已读','收藏','全部'])
+function setLabelLanguage(value){
+  if(!labelLanguages.includes(value))return
+  labelLanguage=value
+  try{localStorage.setItem('arxterrace.labelLanguage',value)}catch{}
+}
+const uiLabel=value=>{
+  const language=labelLanguage==='auto'||readingStateLabels.has(value)?locale:labelLanguage
+  return language==='en'&&Object.hasOwn(labelTranslations,value)?labelTranslations[value]:value
+}
 const uiText=value=>locale==='en'&&Object.hasOwn(interfaceTranslations,value)?interfaceTranslations[value]:value
 const paperCount=n=>tr(n+' 篇论文',n+(n===1?' paper':' papers'))
 const labelTranslations={
@@ -32,7 +46,8 @@ const labelTranslations={
   '稀疏寻址':'Sparse addressing','强化学习':'Reinforcement learning','工具调用':'Tool use','多智能体':'Multi-agent',
   '泛化':'Generalization','可解释性':'Interpretability','安全性':'Safety','免训练':'Training-free',
   '量化':'Quantization','剪枝':'Pruning','驱逐':'Eviction','合并':'Merging','压缩':'Compression',
-  '检索':'Retrieval','长上下文':'Long context','视频压缩':'Video compression','分类':'Classification'
+  '检索':'Retrieval','长上下文':'Long context','视频压缩':'Video compression','分类':'Classification',
+  'KV 量化':'KV quantization','token 合并':'Token merging','滑动窗口':'Sliding window'
 }
 const interfaceTranslations={
   '浏览':'Browse','文献库':'Library','关系图':'Graph','搜索论文、作者、关键词…':'Search papers, authors, keywords…',
