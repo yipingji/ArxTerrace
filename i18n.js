@@ -150,6 +150,8 @@ const errorTranslations={
   "本机已有这篇论文的 PDF，替换会丢失其中的高亮和批注。":"A local PDF already exists. Replacing it discards its highlights and notes.",
   "本机还没有这篇论文的 PDF。":"There is no local PDF for this paper yet.",
   "没有可下载的 arXiv 原文，请选择这篇论文的 PDF。":"No arXiv source to download. Choose this paper’s PDF.",
+  "PDF 两台电脑都改过，另一台的版本已存到 pdfs/conflicts":"A PDF changed on two computers. The other version was kept in pdfs/conflicts.",
+  "PDF 同步需要远端支持 MD5、SHA-1 或 SHA-256 校验。":"PDF sync needs a remote that supports MD5, SHA-1 or SHA-256 hashes.",
   "找不到打开 PDF 的程序。":"No app was found to open the PDF.",
   "PDF 保存或打开失败，请检查存储空间和权限。":"Could not save or open the PDF. Check disk space and permissions.",
   "无法读取这个 PDF。":"Could not read this PDF.",

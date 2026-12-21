@@ -68,6 +68,10 @@ def drive_settings(path):
 ROOT, BOOK_ID, BOOK_NAME = drive_settings(DATA / "drive.json")
 OFFLINE = not ROOT or os.environ.get("ARXTERRACE_NO_SYNC") == "1"
 REMOTE = ROOT + ("/文献管理/记录" if BOOK_ID else "/ArxTerrace/events") if ROOT else ""
+# Highlighted PDFs sit next to the event folder. ARXTERRACE_PDF_SYNC=0 keeps them local.
+PDF_REMOTE = (REMOTE.rsplit("/", 1)[0] + "/pdfs"
+              if REMOTE and os.environ.get("ARXTERRACE_PDF_SYNC") != "0" else "")
+PDF_CONFLICT = "PDF 两台电脑都改过，另一台的版本已存到 pdfs/conflicts"
 book = DATA / BOOK_NAME
 events = DATA / "events"
 stamp = DATA / "stamp"
@@ -551,9 +555,31 @@ def request_sync():
         wake.set()
 
 
-def rc(*args):
+def rc(*args, timeout=100):
     return subprocess.run(["rclone", *map(str, args), "--retries", "2", "--low-level-retries", "2"],
-                          stdout=subprocess.PIPE, check=True, timeout=100).stdout
+                          stdout=subprocess.PIPE, check=True, timeout=timeout).stdout
+
+
+class PdfRemote:
+    """The rclone folder paper_pdf.sync replicates with. Each PDF is one transfer."""
+    def __init__(self, root):
+        self.root = root
+
+    def list(self):
+        try:
+            out = rc("lsjson", self.root, "--files-only", "--hash")
+        except subprocess.CalledProcessError as error:
+            if error.returncode == 3:  # rclone: directory not found, nothing uploaded yet
+                return {}
+            raise
+        return {f["Name"]: {k.lower(): v for k, v in (f.get("Hashes") or {}).items()}
+                for f in json.loads(out) if not f.get("IsDir")}
+
+    def get(self, name, dst):
+        rc("copyto", f"{self.root}/{name}", dst, "--ignore-times", timeout=600)
+
+    def put(self, src, name):
+        rc("copyto", src, f"{self.root}/{name}", "--ignore-times", timeout=600)
 
 
 def refresh_book(info):
@@ -570,7 +596,7 @@ def refresh_book(info):
 
 def sync_once():
     if OFFLINE:
-        return
+        return 0
     if not BOOK_ID and stamp.exists():
         raise ValueError("检测到原表同步缓存，请恢复完整配置或为独立文献库使用新的数据目录")
     events.mkdir(parents=True, exist_ok=True)
@@ -614,6 +640,9 @@ def sync_once():
             if snapshot()[1]:
                 raise ValueError("异常记录")
         rc("copy", events, REMOTE, *flags)
+    if PDF_REMOTE:
+        return paper_pdf.sync(DATA, PdfRemote(PDF_REMOTE))
+    return 0
 
 
 def sync():
@@ -622,7 +651,7 @@ def sync():
             wake.clear()
             sync_info.update(status="正在同步…", syncState="syncing")
         try:
-            sync_once()
+            conflicts = sync_once()
         except Exception:
             logging.exception("Drive 同步失败")
             with lock:
@@ -630,8 +659,8 @@ def sync():
         else:
             with lock:
                 if not wake.is_set():
-                    sync_info.update(status=time.strftime("已同步 %H:%M"), syncState="synced",
-                                     lastSync=int(time.time()))
+                    sync_info.update(status=PDF_CONFLICT if conflicts else time.strftime("已同步 %H:%M"),
+                                     syncState="synced", lastSync=int(time.time()))
         wake.wait(180)
 
 

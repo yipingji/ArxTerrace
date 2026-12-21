@@ -72,7 +72,7 @@ ARXTERRACE_DATA_DIR="$HOME/.local/share/arxterrace-work" ARXTERRACE_PORT=18745 p
 | --- | --- | --- |
 | `events/` | 文献、标签、笔记、收藏、阅读状态和历史编辑 | 开启后同步，包括此前的历史 |
 | `readings/` | GPT 精读报告和证据摘录 | 仅本机 |
-| `pdfs/` | 保存到本机的论文 PDF，含你的高亮和批注 | 仅本机 |
+| `pdfs/` | 保存到本机的论文 PDF，含你的高亮和批注 | 开启后同步。只在一台电脑改过时覆盖另一台；两台都改过时两份都保留，另一台的版本放在 `pdfs/conflicts/`。从不删除。设置 `ARXTERRACE_PDF_SYNC=0` 可只留本机 |
 | `settings.json` | 名称、默认页面、排序与自动分类规则 | 仅本机 |
 | `drive.json` | 用户自行配置的远端目录 | 仅本机 |
 

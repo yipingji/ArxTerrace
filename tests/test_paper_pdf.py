@@ -1,5 +1,6 @@
 """Local PDF copies for highlighting, with synthetic files and no real viewer or network."""
 import base64
+import json
 import os
 import stat
 import tempfile
@@ -136,6 +137,120 @@ class PdfTests(unittest.TestCase):
         self.assertTrue(report["localCopy"])
         self.assertFalse(report["manual"])
         self.assertEqual(self.download.call_count, 1)
+
+
+class FolderRemote:
+    """A remote backed by a local folder, reporting hashes the way rclone lsjson does."""
+    def __init__(self, folder, kinds=("md5",)):
+        self.folder, self.kinds, self.puts, self.gets = Path(folder), kinds, [], []
+
+    def list(self):
+        return {p.name: {k: paper_pdf.HASHES[k](p.read_bytes()).hexdigest() for k in self.kinds}
+                for p in self.folder.iterdir()}
+
+    def get(self, name, dst):
+        self.gets.append(name)
+        Path(dst).write_bytes((self.folder / name).read_bytes())
+
+    def put(self, src, name):
+        self.puts.append(name)
+        (self.folder / name).write_bytes(Path(src).read_bytes())
+
+
+class PdfSyncTests(unittest.TestCase):
+    """Two computers sharing one remote folder."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        self.a, self.b, cloud = root / "a", root / "b", root / "cloud"
+        for d in (self.a, self.b, cloud):
+            d.mkdir()
+        self.remote = FolderRemote(cloud)
+        self.name = "a" * 64 + ".pdf"
+
+    def pdf(self, computer, content=None):
+        file = computer / "pdfs" / self.name
+        if content is None:
+            return file.read_bytes() if file.exists() else None
+        file.parent.mkdir(exist_ok=True)
+        file.write_bytes(content)
+        # Move the clock forward so the cached hash is never reused for new content.
+        later = file.stat().st_mtime_ns + 10**9
+        os.utime(file, ns=(later, later))
+
+    def test_new_copy_and_highlights_travel_both_ways(self):
+        self.pdf(self.a, b"%PDF- original")
+        self.assertEqual(paper_pdf.sync(self.a, self.remote), 0)
+        paper_pdf.sync(self.b, self.remote)
+        self.assertEqual(self.pdf(self.b), b"%PDF- original")
+        self.pdf(self.b, b"%PDF- original + highlights on b")
+        paper_pdf.sync(self.b, self.remote)
+        paper_pdf.sync(self.a, self.remote)
+        self.assertEqual(self.pdf(self.a), b"%PDF- original + highlights on b")
+        self.remote.puts.clear(), self.remote.gets.clear()
+        for computer in (self.a, self.b):
+            self.assertEqual(paper_pdf.sync(computer, self.remote), 0)
+        self.assertEqual((self.remote.puts, self.remote.gets), ([], []))
+
+    def test_edits_on_both_computers_keep_every_version(self):
+        self.pdf(self.a, b"%PDF- original")
+        paper_pdf.sync(self.a, self.remote)
+        paper_pdf.sync(self.b, self.remote)
+        self.pdf(self.a, b"%PDF- highlights on a")
+        self.pdf(self.b, b"%PDF- highlights on b")
+        paper_pdf.sync(self.a, self.remote)
+        self.assertEqual(paper_pdf.sync(self.b, self.remote), 1)
+        self.assertEqual(self.pdf(self.b), b"%PDF- highlights on b")
+        kept = list((self.b / "pdfs" / "conflicts").iterdir())
+        self.assertEqual([p.read_bytes() for p in kept], [b"%PDF- highlights on a"])
+        paper_pdf.sync(self.a, self.remote)
+        self.assertEqual(self.pdf(self.a), b"%PDF- highlights on b")
+        self.assertNotIn(self.name, {p.name for p in (self.b / "pdfs" / "conflicts").iterdir()})
+
+    def test_never_deletes_and_ignores_foreign_or_invalid_files(self):
+        self.pdf(self.a, b"%PDF- original")
+        paper_pdf.sync(self.a, self.remote)
+        (self.remote.folder / "notes.txt").write_text("other files are left alone")
+        (self.remote.folder / self.name).unlink()
+        paper_pdf.sync(self.a, self.remote)
+        self.assertEqual(self.pdf(self.a), b"%PDF- original")
+        self.assertEqual(self.remote.puts, [self.name, self.name])
+        self.assertNotIn("notes.txt", {p.name for p in (self.a / "pdfs").iterdir()})
+        (self.remote.folder / ("b" * 64 + ".pdf")).write_bytes(b"<html>not a pdf")
+        with self.assertRaisesRegex(ValueError, "无效"):
+            paper_pdf.sync(self.b, self.remote)
+        self.assertFalse((self.b / "pdfs" / ("b" * 64 + ".pdf")).exists())
+        self.assertEqual([p.name for p in (self.b / "pdfs").iterdir() if p.suffix == ".part"], [])
+
+    def test_remote_without_a_supported_hash_is_refused(self):
+        self.pdf(self.a, b"%PDF- original")
+        paper_pdf.sync(self.a, self.remote)
+        with self.assertRaisesRegex(ValueError, "校验"):
+            paper_pdf.sync(self.b, FolderRemote(self.remote.folder, kinds=()))
+        self.assertIsNone(self.pdf(self.b))
+        self.assertEqual(paper_pdf.sync(self.b, FolderRemote(self.remote.folder, ("sha1",))), 0)
+        self.assertEqual(self.pdf(self.b), b"%PDF- original")
+
+    def test_rclone_listing_and_transfers(self):
+        calls = []
+
+        def rc(*args, timeout=100):
+            calls.append((args, timeout))
+            if args[0] == "lsjson":
+                return json.dumps([{"Name": self.name, "IsDir": False, "Hashes": {"MD5": "x"}},
+                                   {"Name": "sub", "IsDir": True}]).encode()
+            return b""
+        with patch.object(app, "rc", side_effect=rc):
+            remote = app.PdfRemote("drive:ArxTerrace/pdfs")
+            self.assertEqual(remote.list(), {self.name: {"md5": "x"}})
+            remote.put("/tmp/x.pdf", self.name)
+            remote.get(self.name, "/tmp/y.part")
+        self.assertEqual(calls[1], (("copyto", "/tmp/x.pdf", f"drive:ArxTerrace/pdfs/{self.name}",
+                                     "--ignore-times"), 600))
+        missing = app.subprocess.CalledProcessError(3, "rclone")
+        with patch.object(app, "rc", side_effect=missing):
+            self.assertEqual(app.PdfRemote("drive:x").list(), {})
 
 
 if __name__ == "__main__":

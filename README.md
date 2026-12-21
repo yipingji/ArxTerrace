@@ -93,7 +93,7 @@ Open [the second library](http://127.0.0.1:18745/). Set `ARXTERRACE_PORT=18745` 
 | `events/` | Paper records and edits, including notes, stars and reading progress | When enabled |
 | `settings.json` | Library name, default view, sort order and topic rules | Local only |
 | `readings/` | Saved GPT reports and supporting excerpts | Local only |
-| `pdfs/` | Paper PDFs saved locally, with your highlights and notes | Local only |
+| `pdfs/` | Paper PDFs saved locally, with your highlights and notes | When enabled. A copy changed on one computer replaces the other; if both changed, both are kept and the other version goes to `pdfs/conflicts/`. Nothing is deleted. Set `ARXTERRACE_PDF_SYNC=0` to keep PDFs local |
 | `drive.json` | Optional remote folder configuration | Local only |
 
 For a backup, stop the service and copy the **whole data directory** to a private location. Keep that directory outside your source tree. Browser preferences such as language and panel width live in the browser.
