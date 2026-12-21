@@ -21,18 +21,25 @@ class DriveSettingsTest(unittest.TestCase):
         guard.start()
         self.addCleanup(guard.stop)
 
-    def load(self, config=None, offline=False):
+    def load(self, config=None, offline=False, pdf_sync=False):
         if config is not None:
             self.path.write_text(json.dumps(config), encoding="utf-8")
         # Exercise the real startup path without reloading the shared app module.
         spec = importlib.util.spec_from_file_location("isolated_arxterrace", Path(__file__).resolve().parents[1] / "app.py")
         app = importlib.util.module_from_spec(spec)
         with patch.dict(os.environ, ARXTERRACE_DATA_DIR=str(self.data), ARXTERRACE_NO_SYNC=str(int(offline)),
-                        ARXTERRACE_PORT="0"):
+                        ARXTERRACE_PORT="0", ARXTERRACE_PDF_SYNC="1" if pdf_sync else "0"):
             spec.loader.exec_module(app)
         self.assertEqual(app.DATA, self.data.resolve())
         app.rc = Mock()
         return app
+
+    def test_pdfs_sit_next_to_the_records_unless_disabled(self):
+        self.assertEqual(self.load({"root": ROOT}, pdf_sync=True).PDF_REMOTE, ROOT + "/ArxTerrace/pdfs")
+        self.assertEqual(self.load(SHEET, pdf_sync=True).PDF_REMOTE, ROOT + "/文献管理/pdfs")
+        self.assertEqual(self.load({"root": ROOT}).PDF_REMOTE, "")
+        self.path.unlink()
+        self.assertEqual(self.load(None, pdf_sync=True).PDF_REMOTE, "")
 
     def test_missing_config_and_forced_offline(self):
         for config in [None, {"root": ROOT}, SHEET]:
