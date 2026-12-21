@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101218">
+<title>ArxTerrace · 文献库</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/i18n.js"></script>
+<script defer src="/graph.js"></script>
+<script defer src="/reading.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <button class="brand" data-action="home" aria-label="ArxTerrace 首页" title="ArxTerrace 首页"><img src="/logo.svg" width="32" height="32" alt="">ArxTerrace</button>
+  <nav>
+    <button data-action="home"><i data-icon="grid"></i>浏览</button>
+    <button data-action="all"><i data-icon="books"></i>文献库</button>
+    <button data-action="graph"><i data-icon="graph"></i>关系图</button>
+  </nav>
+  <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="搜索论文、作者、关键词…" autocomplete="off"><kbd>/</kbd></label>
+  <button class="sync" id="sync" data-action="sync" title="立即同步 Google Drive"><i data-icon="cloud"></i><span>检查同步</span></button>
+  <button class="primary" data-action="add" id="add" title="添加论文 (A) · 可直接粘贴 arXiv 链接" aria-label="添加论文"><i data-icon="plus"></i><span>添加论文</span></button>
+  <button type="button" id="language" data-action="language" title="Switch to English" aria-label="Switch to English">EN</button>
+  <button class="icon" data-action="settings" title="文献库设置" aria-label="文献库设置"><i data-icon="settings"></i></button>
+  <button class="icon" data-action="help" title="使用说明与快捷键"><i data-icon="help"></i></button>
+</header>
+<main>
+  <section id="home"><div class="empty">正在打开文献库…</div></section>
+  <section id="library" hidden>
+    <section id="left">
+      <div class="list-heading">
+        <button data-action="home" class="icon" title="返回浏览"><i data-icon="back"></i></button>
+        <h1 id="heading"></h1><span id="count"></span>
+        <button id="filters" data-action="filters" aria-controls="filter-panel" aria-expanded="false"><i data-icon="filter"></i>筛选</button>
+        <label class="sort" title="排序方式"><i data-icon="sort"></i><select id="sort" aria-label="排序方式"><option value="original">默认顺序</option><option value="recent">最近修改</option><option value="date">发表时间</option><option value="title">标题 A–Z</option></select></label>
+      </div>
+      <div id="filter-panel" hidden>
+        <div id="filter-controls">
+          <div id="filter-buttons"></div>
+          <div id="filter-picker" role="group" hidden></div>
+        </div>
+        <div id="filter-values" role="group" aria-label="已选筛选条件"></div>
+      </div>
+      <div class="select-row"><label><input id="select-all" type="checkbox"><span id="select-caption">全选</span></label>
+      <div id="states"></div><button id="clear-selection" data-action="clear" hidden>取消多选</button></div>
+      <div id="papers" tabindex="-1"></div>
+    </section>
+    <div id="divider" role="separator" aria-controls="detail" tabindex="0" aria-label="调整详情宽度" aria-orientation="vertical" aria-valuemin="29" aria-valuemax="56" title="拖动调整宽度 · 双击恢复默认"></div>
+    <section id="detail" aria-label="论文详情"></section>
+  </section>
+  <section id="graph-page" hidden>
+    <div id="graph-filters" aria-label="按关键词选择节点"></div>
+    <div id="network"></div>
+  </section>
+</main>
+<dialog id="modal"></dialog>
+<button id="deep-status" data-action="deep-status" aria-live="polite" hidden></button>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

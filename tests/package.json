@@ -1,0 +1,11 @@
+{
+  "name": "arxterrace-tests",
+  "private": true,
+  "scripts": {
+    "test": "node test_graph.js && npm run test:ui",
+    "test:ui": "for suite in ui*.cjs; do echo \"$suite\"; node \"$suite\" || exit 1; done"
+  },
+  "devDependencies": {
+    "playwright-core": "1.60.0"
+  }
+}
