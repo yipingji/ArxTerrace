@@ -23,6 +23,8 @@ Clients must use that port too. In another terminal, run `ARXTERRACE_PORT=18745 
 | --- | --- |
 | HTTP routes, revision checks, local event history and Drive replication | `app.py` |
 | Data directories, settings and custom topic rules | `preferences.py` |
+| BibTeX, RIS and CSV preview, deduplication and import | `citations.js`, `citation_import.py`, `bibtex_import.py`, `citation_rows.py`, `app.py` |
+| Installation and fast-forward updates | `install.sh`, `update.sh`, `tests/test_update.py` |
 | Import, automatic labels and conference presentations | `arxiv_import.py`, `keywords.py`, `paper_facets.py`, `paper_datasets.py`, `paper_presentations.py` |
 | Browser views, layout and translation | `index.html`, `app.js`, `style.css`, `i18n.js` |
 | Similarity scoring, graph layout and comparison | `graph.js` |

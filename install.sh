@@ -8,6 +8,7 @@ cat > "$HOME/.config/systemd/user/arxterrace.service" <<UNIT
 Description=ArxTerrace literature library
 [Service]
 Type=simple
+WorkingDirectory=$project
 ExecStart=/usr/bin/python3 "$project/app.py"
 Environment=PATH=$HOME/.local/bin:/usr/lib/chatgpt/resources:/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=-%h/.config/arxterrace.env

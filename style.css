@@ -22,7 +22,8 @@ small{font-size:13px}
 .link{font-size:13px;padding:5px}
 header,nav,.brand,.search,.home-title,.recent-row,.select-row,.list-heading,.reading,.action-row,.topline,.block-title,.buttons,.modal-title,.meta,.facet,.facet>div,.choices,.confirm,#states{display:flex;align-items:center}
 header{height:var(--h);border-bottom:1px solid var(--line);padding:0 var(--pad);gap:clamp(12px,1.25vw,24px);background:#12151c}
-.brand{font-size:25px;font-weight:900;letter-spacing:-.7px;padding:0;gap:10px;white-space:nowrap}
+.brand{font-size:25px;font-weight:900;letter-spacing:-.7px;padding:0;gap:9px;white-space:nowrap}
+.brand b{color:#ff817a;font-weight:inherit}
 .brand:hover{background:none}
 #language{flex:none;width:32px;height:32px;padding:0;font-size:12px;color:var(--fg);border:1px solid #3b4350;font-weight:600}
 #language:hover{border-color:var(--teal);color:var(--teal)}
@@ -500,4 +501,41 @@ dialog:has(#deep-content){width:min(775px,94vw)}
   .select-row:has([data-action=deep-read]) #states button{justify-content:center;flex:1}
   #deep-content .deep-title{font-size:16px}
   .deep-summary{padding:10px 12px}
+}
+
+/* Offline bibliography import */
+.citation-entry,#citation-choose{width:100%;gap:12px;justify-content:flex-start;text-align:left;background:#1f2631;border:1px solid #36404f;border-radius:11px;padding:12px 15px}
+.citation-entry:hover,#citation-choose:hover,#citation-choose.over{background:#1c3134;border-color:#60dfc976}
+.citation-entry>span,#citation-choose>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.citation-entry small,#citation-choose small{display:block;font-weight:400;margin-top:2px}
+.citation-entry svg:first-child,#citation-choose svg{color:var(--teal);height:24px;width:24px}
+dialog:has(#citation-file){width:min(660px,94vw)}
+#citation-choose{padding-block:20px;background:#142828;border:1px dashed #45867d}
+#citation-choose>*{pointer-events:none}
+.citation-help,.citation-selection{display:flex;align-items:center;gap:10px}
+.citation-help{margin:6px 0 14px;font-size:13px;color:var(--muted);justify-content:space-between}
+.citation-help a{white-space:nowrap}
+#citation-summary{color:#d5deea;font-variant-numeric:tabular-nums}
+.citation-selection{cursor:pointer;color:var(--teal);padding:10px 0 8px;font-size:13px}
+#citation-list{list-style:none;margin:0;padding:0;max-height:44dvh;overflow-y:auto;overscroll-behavior:contain;border-block:1px solid #343e4b}
+#citation-list li+li{border-top:1px solid var(--line)}
+#citation-list label{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:start;gap:10px;padding:11px 4px 11px 0;overflow-wrap:anywhere}
+#citation-list label>svg{margin-top:3px;color:var(--muted)}
+#citation-list small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;margin-top:2px}
+#citation-list .citation-tags{color:#92c9c0}
+#citation-list [data-state=new] label{cursor:pointer}
+#citation-list [data-state=new] label:hover{background:#212a34}
+#citation-list [data-state=new] .batch-state{color:var(--teal);background:var(--active)}
+#citation-list [data-state=invalid] .batch-state{color:#ffb39b;background:#3e2a27}
+#citation-list .batch-state{padding:3px 7px}
+#citation-storage{color:#f3c285}
+#citation-storage:not(:empty){display:block;margin-bottom:6px}
+dialog:has(#citation-file) .primary:disabled{cursor:default}
+@media(max-width:480px){
+  #citation-list{max-height:clamp(165px,calc(84dvh - 430px),42dvh)}
+  #citation-choose{padding:12px}
+  #citation-list label{gap:7px;padding-right:0}
+  #citation-list .batch-state{font-size:11px;padding:2px 4px}
+  .citation-help{font-size:12px}
+  dialog:has(#citation-file) .buttons{padding:12px 16px}
 }

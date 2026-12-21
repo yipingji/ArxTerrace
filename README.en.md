@@ -10,9 +10,12 @@ ArxTerrace is a local-first paper library for Linux. Collect papers from arXiv, 
 
 ## Try the demo
 
-Unpack the source archive, open a terminal in the folder containing `app.py` and run the following command. You need Linux, Python 3.10 or newer and a modern browser. The core app uses the Python standard library and needs no build step, account or API key.
+Unpack the source archive and open a terminal in its directory or use the Git commands below for easier updates. You need Linux, Python 3.10 or newer and a modern browser. The core app uses the Python standard library and needs no build step, account or API key.
 
 ```sh
+# Skip these two lines if you already unpacked the source archive.
+git clone https://github.com/cyh-0/ArxTerrace.git
+cd ArxTerrace
 python3 demo.py
 ```
 
@@ -36,6 +39,18 @@ Open [ArxTerrace on this computer](http://127.0.0.1:18744/). Keep the terminal o
 arXiv abstract, PDF and HTML links for the same identifier share one record across revisions. Import reads the current abstract page and leaves an existing record alone. For other sites, paste one HTTP or HTTPS link and enter the title yourself. The app stores the link without fetching that website.
 
 **Optional desktop launcher.** On a systemd desktop, stop the foreground server and run `./install.sh` from the location where you intend to keep the app. It installs a user service and application menu entry, then starts the service. The launcher uses `curl` and opens the default local address. Run the installer again if you move the folder. To stop the service and disable automatic startup while keeping your files, run `systemctl --user disable --now arxterrace.service`.
+
+## Import a bibliography
+
+Choose **Add papers → [Import a bibliography](http://127.0.0.1:18744/#import)**. Select or drop a UTF-8 BibTeX, RIS or CSV export from Zotero, EndNote or another tool. Preview a single file of up to 4 MiB and 2,000 records. A CSV needs a `Title` column. The dialog includes a CSV template. Review the list and select **Import selected** to add the checked papers.
+
+The local service reads titles, authors, dates, venues, abstracts, keywords, URLs, DOIs and arXiv IDs. It skips notes, attachments, malformed rows and existing records. It compares arXiv IDs across versions, DOIs and URLs, falling back to normalized titles when an identifier is missing. It checks again before saving. No external metadata lookup runs. If you enabled Drive sync, saved records will sync as usual.
+
+## Update without losing papers
+
+In a Git clone with an upstream branch, run `./update.sh` after saving edits and finishing active tasks. It fast-forwards a clean checkout. If the running user service belongs to this directory, the script restarts it after a change. Refresh the browser. Otherwise restart the app the same way you started it. Plain `git pull` leaves a running Python server unchanged.
+
+Keep using the same data directory to retain papers, notes, labels, reports and settings. For a ZIP installation, stop the app before unpacking the replacement in a new folder. For a legacy `data/` or custom profile, back it up and point `ARXTERRACE_DATA_DIR` to that existing directory.
 
 ## Organize and compare papers
 

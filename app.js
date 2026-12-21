@@ -229,7 +229,7 @@ function matching(){
       if(!facetValues(p,k).some(t=>values.has(fold(t))))return false
     }
     if(!q.length)return true
-    const text=fold([...p.f.filter((_,i)=>i!==10),...p.groups,...p.models,...p.categories,...p.tags,...[...p.groups,...p.models,...p.categories,...p.tags].map(labelEnglish),p.abstract,p.sources?.title,p.sources?.authors,p.sources?.arxiv,p.note,...p.presentations.map(t=>markVenue(p,t))].join(' '))
+    const text=fold([...p.f.filter((_,i)=>i!==10),...p.groups,...p.models,...p.categories,...p.tags,...[...p.groups,...p.models,...p.categories,...p.tags].map(labelEnglish),p.abstract,p.sources?.title,p.sources?.authors,p.sources?.arxiv,p.sources?.doi,p.note,...p.presentations.map(t=>markVenue(p,t))].join(' '))
     return q.every(x=>presentationTerms.has(x)?p.presentations.includes(presentationTerms.get(x)):
       ['llm','vlm'].includes(x)?p.models.some(m=>fold(m)===x):text.includes(x))
   })
@@ -302,7 +302,7 @@ function renderHome(){
       <div class="welcome-copy"><span class="welcome-label">${icon('books')} ${esc(settings.name||tr('我的文献库','My library'))}</span>
       <h1>${tr('收录第一篇论文','Add your first paper')}</h1>
       <p>${tr('粘贴 arXiv 链接，自动分类并提取关键词和数据集。支持批量收录，也可以离线手动录入。','Paste one or more arXiv links to classify papers and extract keywords and datasets. You can also enter papers offline.')}</p>
-      <div>${btn('add',icon('plus')+tr('添加论文','Add papers'),'','primary')}${btn('settings',icon('settings')+tr('设置文献库','Library settings'),'','secondary')}</div>
+      <div>${btn('add',icon('plus')+tr('添加论文','Add papers'),'','primary')}${btn('import-file',icon('file')+tr('导入文件','Import file'),'','secondary')}${btn('settings',icon('settings')+tr('设置文献库','Library settings'),'','plain')}</div>
       <button type="button" class="welcome-example" data-action="example">
         ${icon('file')}<span><b>Attention Is All You Need</b>
         <small>${tr('填入示例链接，确认后才联网收录','Preview an example. Only Import contacts arXiv.')}</small></span>${icon('right')}
@@ -653,7 +653,7 @@ function renderDetail(){
   ${f[6]?`<p class="current-method"><b>${tr('本文方法','Method')}</b>${esc(f[6])}</p>`:''}
   ${researchSources(p)}
   <details class="record"><summary>${tr('基准、效率与论文信息','Benchmarks, efficiency and details')}</summary>
-  <div class="facts">${[8,9,7,5,4,3,12].map(i=>f[i]?`<h3>${fields[i]}</h3><p>${esc([4,12].includes(i)?uiText(f[i]):f[i])}</p>`:'').join('')}</div>
+  <div class="facts">${p.sources?.doi?`<h3>DOI</h3><p>${esc(p.sources.doi)}</p>`:''}${[8,9,7,5,4,3,12].map(i=>f[i]?`<h3>${fields[i]}</h3><p>${esc([4,12].includes(i)?uiText(f[i]):f[i])}</p>`:'').join('')}</div>
   ${btn('chat',icon('chat')+tr('用 GPT 追问本文','Ask GPT about this paper'),'','link')}</details>
   <div class="block-title"><h3>${tr('阅读笔记','Reading notes')}</h3>${btn('note',icon('edit')+(p.note?tr('编辑','Edit'):tr('写笔记','Add note')),'','link')}</div>
   ${p.note?`<button data-action="note" class="note">${esc(p.note)}</button>`:''}
@@ -911,6 +911,7 @@ function addPaper(source=''){
       placeholder="${tr('https://arxiv.org/abs/1706.03762 或 1706.03762&#10;多篇可用换行、空格或逗号分隔','https://arxiv.org/abs/1706.03762 or 1706.03762&#10;Separate multiple entries with spaces, commas or newlines')}" autocomplete="off" autocapitalize="off" spellcheck="false">${esc(source)}</textarea>
     <p class="muted import-info">${tr('arXiv 支持批量收录，自动读取元数据并分类。其他网页可粘贴单条链接后填写标题。','Import multiple arXiv papers with automatic metadata and labels. For other sites, paste one URL and enter a title.')}</p>
     ${importBatch?btn('batch-status',importBatch.running?tr('查看当前进度','View progress'):tr('查看上一批结果','Previous results'),'','link'):''}
+    ${btn('import-file',icon('file')+`<span>${tr('导入文献文件','Import a bibliography')}<small>BibTeX · RIS · CSV</small></span>`+icon('right'),'','citation-entry')}
     <div class="import-actions">
       ${btn('manual',icon('edit')+tr('手动填写','Enter manually'),'','link')}
       <button class="primary" type="submit">${icon('plus')}${tr('一键收录','Import')}</button>
@@ -1119,6 +1120,7 @@ function help(){
   <h3>${tr('关联论文','Related papers')}</h3><p>${tr('「方法相似度」可跨领域找相似技术。「研究问题相似度」先匹配任务与模态，例如视频 KV Cache 压缩、LLM KV Cache 压缩和图像分类会分别查找。固定参照论文后，两个选项都以参照论文为准。','By method finds similar techniques across fields. By problem separates tasks and modalities such as video and text KV compression. Pin a reference to use it for both modes.')}</p>
   <h3>${tr('报告形式','Presentations')}</h3><p>${presentationBadges({presentations:presentationTypes})}${tr(' 来自会议记录、明确的标签或手动设置。WS 表示 Workshop。点击「编辑论文信息」可修正，星形按钮单独控制收藏。',' mark conference presentations from metadata, tags or manual edits. WS means workshop. Correct these under Edit paper. Stars are separate.')}</p>
   <h3>${tr('快速分类','Labels and keywords')}</h3><p>${tr('点标签文字筛选论文，再点一次取消筛选。点右侧 × 才会从这篇论文移除标签。收录时自动添加关键词和数据集，移除的词不会再次自动添加。可通过「快速分类」批量追加，或在笔记中用 #关键词 补词。','Click a label to filter, click again to clear. Only × removes a label. Removed keywords are excluded from automatic additions. Use Quick edit or a #keyword in a note to add labels.')}</p>
+  <h3>${tr('导入文献文件','Import a bibliography')}</h3><p>${tr('在「添加论文」中选择「导入文献文件」，选择或拖入 BibTeX、RIS 或 CSV 文件。核对查重结果，勾选需要的论文再确认。','Choose Add papers → Import a bibliography. Drop a BibTeX, RIS or CSV file, review duplicates, select new papers and confirm.')}</p>
   <h3>${tr('收录论文','Import papers')}</h3><p>${tr('在页面空白处或「添加论文」中粘贴 arXiv 链接或编号。单篇按回车收录，Shift + 回车换行。多篇用换行、空格或逗号分隔，点「批量收录」或按 Ctrl / ⌘ + 回车提交。相同编号的不同版本只收录一次。收录时可关闭弹窗继续浏览，点顶部进度查看结果、停止后续收录或仅重试失败项。刷新或关闭标签页将中断队列。','Paste arXiv URLs or IDs anywhere outside an input. Press Enter to submit or Shift + Enter for a new line. Separate entries with spaces, commas or newlines. Ctrl / ⌘ + Enter imports the batch. Versions share a record. The progress button lets you pause or retry.')}</p>
   <h3>${tr('GPT 精读','GPT Deep Read')}</h3><p>${tr('点「GPT 精读」会通过本机 Codex 将题名、已有关键词和 PDF 提取文字发送给 ChatGPT，使用订阅额度逐篇总结，最多可选 12 篇。缺少 arXiv 原文时可以选择本地 PDF。长文会标明节选，报告仅保存在本机。新关键词会自动加入文献库并按设置同步，可在当次报告中核对原文依据和撤销。关闭弹窗后会继续处理，刷新网页会中断尚未开始的任务。','Sends titles, existing keywords and extracted PDF text through Codex using your ChatGPT subscription. Select up to 12 papers or choose a PDF. Long papers may be excerpted. Reports stay local. New keywords follow sync settings. Inspect citations and undo additions in the report. Keep the tab open for queued items.')}</p>
   <h3>${tr('快捷键','Shortcuts')}</h3><p>${tr('A 添加　/ 搜索　↑ ↓ 切换论文　C 分类　F 收藏　R 已读　N 笔记　Esc 退出选择','A Add · / Search · ↑ ↓ Select · C Classify · F Star · R Mark read · N Notes · Esc Clear selection')}</p>
@@ -1245,6 +1247,7 @@ async function act(action,v,b,e){
     case 'edit':return edit(p)
     case 'example':return addPaper('https://arxiv.org/abs/1706.03762')
     case 'add':return addPaper(isArxiv(query.value)||articleUrl(query.value)?query.value.trim():'')
+    case 'import-file':return importFile()
     case 'manual':{
       const sources=importSources($('#arxiv-source').value)
       return edit(null,sources.length===1?sources[0]:'')
@@ -1358,6 +1361,11 @@ function openPageLink(){
   if(location.hash==='#highlights'){
     history.replaceState(null,'',location.pathname+location.search)
     return go('list','',{reset:true,highlights:true})
+  }
+  if(location.hash==='#import'&&!modal.open){
+    history.replaceState(null,'',location.pathname+location.search)
+    importFile()
+    return
   }
   if(location.hash==='#add'&&!modal.open){
     history.replaceState(null,'',location.pathname+location.search)

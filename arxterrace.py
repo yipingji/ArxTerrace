@@ -112,7 +112,8 @@ def matches(p, terms, fields, group="", model="", dataset=""):
     venues = [source.get(m.lower() + "Venue", "") for m in p.get("presentations", [])]
     text = "\n".join([p["id"], *p["f"][:10], *p["f"][11:], *fields, *groups, *models, *venues,
                       *p.get("tags", []), *datasets, p.get("abstract") or "",
-                      source.get("title", ""), source.get("authors", ""), source.get("arxiv", "")]).casefold()
+                      source.get("title", ""), source.get("authors", ""), source.get("arxiv", ""),
+                      source.get("doi", "")]).casefold()
     # Substring matching would count VLLM, vLLM and MLLM as LLM.
     marks = {m.casefold() for m in p.get("presentations", [])}
     def match(term):

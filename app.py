@@ -23,6 +23,7 @@ from paper_presentations import OVERRIDES, presentations
 from keywords import enrich
 from preferences import DEFAULTS, apply_rules, library_path, parse_rules, read_settings, save_settings
 import deep_read
+import citation_import
 
 BASE = Path(__file__).resolve().parent
 DATA = library_path(BASE)
@@ -163,7 +164,7 @@ def validate(changes, fields):
     if "sources" in changes:
         sources = changes["sources"]
         if (not isinstance(sources, dict)
-                or sources.keys() - {"abstract", "datasets", "pages", "note", "arxiv", "title", "authors",
+                or sources.keys() - {"abstract", "datasets", "pages", "note", "arxiv", "doi", "title", "authors",
                                      "oral", "oralVenue", "spotlight", "spotlightVenue"}
                 or not all(isinstance(v, str) and len(v) <= 16000 for v in sources.values())):
             raise ValueError("请检查论文来源")
@@ -176,6 +177,8 @@ def validate(changes, fields):
                 url = urlsplit(sources[name])
                 if url.scheme != "https" or not url.hostname or re.search(r"\s", sources[name]):
                     raise ValueError("请检查论文来源链接")
+        if "doi" in sources and (not sources["doi"] or citation_import.doi_value(sources["doi"]) != sources["doi"]):
+            raise ValueError("请检查 DOI")
         if "arxiv" in sources and parse_arxiv(sources["arxiv"]) != sources["arxiv"]:
             raise ValueError("请填写不带版本号的 arXiv 编号")
     abstract = changes.get("abstract", "")
@@ -324,7 +327,7 @@ def prepare_labels(p, changes, new):
             changes[key] = values
 
 
-def prepare(e, papers):
+def prepare(e, papers, known_arxiv=None):
     if not isinstance(e, dict):
         raise ValueError("无效的请求")
     if "new" in e:
@@ -336,7 +339,9 @@ def prepare(e, papers):
         validate_fields(fields)
         key = paper_id(fields)
         identifier = arxiv_key(url)
-        if key in papers or (identifier and find_arxiv(papers, identifier)):
+        duplicate = identifier and (find_arxiv(papers, identifier) if known_arxiv is None
+                                    else identifier in known_arxiv)
+        if key in papers or duplicate:
             raise Conflict("论文已存在")
         p = dict(id=key, f=fields)
     else:
@@ -382,29 +387,66 @@ def save_batch(requests):
         papers, invalid = snapshot()
         if invalid:
             raise Conflict("本机存在异常记录，请修复后再编辑")
-        records = [prepare(e, papers) for e in requests]
-        ids = [e["id"] for e in records]
-        new_arxiv = [key for e in records if e["id"] not in papers and (key := arxiv_key(e["f"][11]))]
-        if len(ids) != len(set(ids)) or len(new_arxiv) != len(set(new_arxiv)):
-            raise ValueError("批次内存在重复论文")
-        payload = json.dumps({"items": records}, ensure_ascii=False).encode()
-        if len(payload) > MAX_SIZE:
-            raise ValueError("修改内容过长，请分批保存")
-        # One atomic rename for the entire batch, including when running offline.
-        latest = max((int(p.name[:19]) for p in events.glob("*.json")
-                      if EVENT_FILE.fullmatch(p.name)), default=0)
-        path = events / f"{max(time.time_ns(), latest + 1)}-{uuid.uuid4().hex}.json"
-        tmp = path.with_suffix(".tmp")
-        try:
-            with tmp.open("xb") as f:
-                f.write(payload)
-                f.flush()
-                os.fsync(f.fileno())
-            tmp.replace(path)
-        finally:
-            tmp.unlink(missing_ok=True)
-        request_sync()
-        return ids
+        return _write_batch(requests, papers)
+
+
+def _write_batch(requests, papers):
+    """Caller holds lock with a verified, current snapshot."""
+    # Index both primary and secondary arXiv IDs once for bulk imports.
+    identifiers = None
+    if len(requests) > 1 and any(isinstance(e, dict) and "new" in e for e in requests):
+        identifiers = {key for p in papers.values()
+                       for key in (arxiv_key(p["f"][11]), p.get("sources", {}).get("arxiv")) if key}
+    records = [prepare(e, papers, identifiers) for e in requests]
+    ids = [e["id"] for e in records]
+    new_arxiv = [key for e in records if e["id"] not in papers and (key := arxiv_key(e["f"][11]))]
+    if len(ids) != len(set(ids)) or len(new_arxiv) != len(set(new_arxiv)):
+        raise ValueError("批次内存在重复论文")
+    payload = json.dumps({"items": records}, ensure_ascii=False).encode()
+    if len(payload) > MAX_SIZE:
+        raise ValueError("修改内容过长，请分批保存")
+    # One atomic rename for the entire batch, including when running offline.
+    latest = max((int(p.name[:19]) for p in events.glob("*.json")
+                  if EVENT_FILE.fullmatch(p.name)), default=0)
+    path = events / f"{max(time.time_ns(), latest + 1)}-{uuid.uuid4().hex}.json"
+    tmp = path.with_suffix(".tmp")
+    try:
+        with tmp.open("xb") as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    request_sync()
+    return ids
+
+
+def import_file(req):
+    # Reparse on confirmation. No temporary files, stored uploads or client-supplied edits.
+    rows = citation_import.parse_file(req.get("format"), req.get("text"))
+    selected = req.get("selected")
+    if "selected" in req and (not isinstance(selected, list) or not selected or
+                              not all(type(i) is int and 0 <= i < len(rows) for i in selected)
+                              or len(set(selected)) != len(selected)):
+        raise ValueError("请勾选要导入的论文")
+    with lock:
+        papers, invalid = snapshot()
+        if invalid:
+            raise Conflict("本机存在异常记录，请修复后再编辑")
+        # Check the same snapshot used for the write, including late syncs and other tabs.
+        preview = list(citation_import.preview(rows, papers))
+        if selected is None:
+            return dict(rows=preview, syncEnabled=not OFFLINE)
+        wanted = set(selected)
+        date = datetime.date.today().isoformat()
+        batch = [citation_import.new_paper(row, date) for i, row in enumerate(preview)
+                 if i in wanted and row["state"] == "new"]
+        if not batch:
+            return dict(ids=[], skipped=len(selected))
+        events.mkdir(parents=True, exist_ok=True)
+        ids = _write_batch(batch, papers)
+        return dict(ids=ids, skipped=len(selected) - len(ids))
 
 
 def save(e):
@@ -605,6 +647,7 @@ def api():
 
 
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/citations.js": ("citations.js", "text/javascript"),
           "/i18n.js": ("i18n.js", "text/javascript"),
           "/graph.js": ("graph.js", "text/javascript"),
           "/reading.js": ("reading.js", "text/javascript"),
@@ -669,7 +712,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_sync()
                 result = sync_info.copy()
             return self.reply(result)
-        if self.path not in ("/save", "/batch", "/chat", "/import", "/settings", "/deep-read"):
+        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read"):
             return self.reply("路径不存在", 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -687,6 +730,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = ask(req, api()["items"])
             elif self.path == "/deep-read":
                 result = read_paper(req)
+            elif self.path == "/import-file":
+                result = import_file(req)
             elif self.path == "/import":
                 result = import_paper(req.get("source"))
             else:

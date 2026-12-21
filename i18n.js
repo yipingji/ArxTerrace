@@ -86,6 +86,14 @@ function labelEnglish(value){
   return Object.hasOwn(labelTranslations,value)?labelTranslations[value]:value
 }
 const errorTranslations={
+  '请选择 BibTeX、RIS 或 CSV 文件':'Choose a BibTeX, RIS or CSV file.',
+  '请使用 UTF-8 编码的文献文件':'Export the file as UTF-8 and try again.',
+  '文件超过 4 MiB，请拆分后再导入':'Split files larger than 4 MiB.',
+  '单个文件最多导入 2000 条，请拆分后再试':'Split the file into groups of up to 2,000 records.',
+  'CSV 首行需要包含标题列，例如 Title 或 标题':'The CSV header needs a Title column.',
+  '未找到文献，请检查文件格式和内容':'No records found. Check the file format and contents.',
+  '请勾选要导入的论文':'Select papers to import.',
+  '请检查 DOI':'Check the DOI.',
   '请检查文献库设置':'Check your library settings.',
   '文献库名称最多 48 个字符':'Use up to 48 printable characters for the library name.',
   '请选择打开页面和排序方式':'Select a start page and sort order.',

@@ -17,10 +17,11 @@ node_modules/
 .venv/
 
 # Local exports, credentials, backups and source archives
-*.bib
-*.ris
-*.enw
-*.csv
+*.[bB][iI][bB]
+*.[bB][iI][bB][tT][eE][xX]
+*.[rR][iI][sS]
+*.[eE][nN][wW]
+*.[cC][sS][vV]
 *.jsonl
 *.sqlite*
 *.db
