@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ArxTerrace · 在本地文献库中收录 arXiv 论文、检索文献和追加关键词。"""
+"""ArxTerrace · 在本地文献库中收录 arXiv 论文、检索文献、追加关键词和补全发表会议。"""
 
 import argparse
 import json
@@ -22,7 +22,7 @@ def request(path, payload=None):
         req.add_header("Content-Type", "application/json")
     try:
         # 本地的笔记与标签不经过系统代理。
-        timeout = 35 if path == "/import" else 10
+        timeout = {"/import": 35, "/venue": 60}.get(path, 10)
         with build_opener(ProxyHandler({})).open(req, timeout=timeout) as response:
             return json.load(response)
     except HTTPError as exc:
@@ -189,6 +189,31 @@ def tag(items, prefix, words, dry_run):
     print("已追加关键词 " + "、".join(added.values()))
 
 
+def fill_venues(items, force=False):
+    """Look up the venue of every preprint, one paper at a time so arXiv and DBLP are not flooded."""
+    pending = [p for p in items if force or p["f"][4].strip() in ("", "arXiv 预印本")]
+    if not pending:
+        print("所有论文都已有会议信息。")
+        return 0
+    found = missing = failed = 0
+    print(f"正在查找 {len(pending)} 篇论文的发表会议，每篇需要几秒…", flush=True)
+    for p in pending:
+        try:
+            result = request("/venue", {"id": p["id"], "rev": p["rev"], "force": force})
+        except ValueError as exc:
+            failed += 1
+            print("查找失败", p["f"][1], exc, sep="\t", file=sys.stderr, flush=True)
+            continue
+        if result.get("changed"):
+            found += 1
+            print(result.get("venue", ""), p["f"][1], sep="\t", flush=True)
+        else:
+            missing += 1
+            print("未找到", p["f"][1], sep="\t", flush=True)
+    print(f"完成：补上 {found} 篇，未找到 {missing} 篇，失败 {failed} 篇。未找到的论文可能尚未发表，或可在详情中手动填写。")
+    return 1 if failed else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True, title="操作")
@@ -203,6 +228,8 @@ def main(argv=None):
     tagging.add_argument("prefix", metavar="短ID", help="search 结果首列")
     tagging.add_argument("words", metavar="关键词", nargs="+", help="多个词用空格分开，短语用引号包住")
     tagging.add_argument("--dry-run", action="store_true", help="仅预览，不保存")
+    venue = commands.add_parser("venue", help="为预印本查找发表的会议或期刊（arXiv 备注与 DBLP）")
+    venue.add_argument("--force", action="store_true", help="重新查找所有论文，覆盖已有的会议信息")
     args = parser.parse_args(argv)
     try:
         if args.command == "add":
@@ -211,6 +238,8 @@ def main(argv=None):
         if not isinstance(result, dict) or not isinstance(result.get("items"), list):
             raise ValueError("找不到文献列表，请确认端口是否正确")
         items = result["items"]
+        if args.command == "venue":
+            return fill_venues(items, args.force)
         if args.command == "search":
             search(items, args.terms, args.group, args.model, args.dataset)
         else:

@@ -123,6 +123,20 @@ class ChatTests(unittest.TestCase):
             self.assertIn(term, rules)
         self.assertIn('model_reasoning_effort="low"', command)
 
+    def test_model_and_effort_come_from_validated_settings(self):
+        with patch.dict(os.environ, ARXTERRACE_MODEL="gpt-5.5", ARXTERRACE_CHAT_EFFORT="HIGH"):
+            gpt.ask(self.req, self.items)
+        command = self.run.call_args.args[0]
+        self.assertIn('model="gpt-5.5"', command)
+        self.assertIn('model_reasoning_effort="high"', command)
+        self.assertNotIn("ARXTERRACE_MODEL", str(self.run.call_args.kwargs["env"]))
+        for name, value, default in [("ARXTERRACE_MODEL", "x; rm -rf /", ""),
+                                     ("ARXTERRACE_MODEL", "-c evil=1", ""),
+                                     ("ARXTERRACE_READ_EFFORT", "maximum", "medium"),
+                                     ("ARXTERRACE_READ_EFFORT", "", "medium")]:
+            with patch.dict(os.environ, {name: value}):
+                self.assertEqual(gpt.setting(name, default), default)
+
     def test_isolated_exec_in_empty_directory(self):
         def cli(cmd, **kw):
             cwd = Path(kw["cwd"])

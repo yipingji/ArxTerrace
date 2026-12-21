@@ -327,7 +327,7 @@ function renderHome(){
   <div class="home-title section"><h2>${reading.length?tr('继续阅读','Continue reading'):tr('最近更新','Recently updated')}</h2>${btn(reading.length?'reading':'recent',tr('查看全部','View all')+icon('right'),'','plain')}</div>
   <div class="recent">${rows.slice(0,10).map(p=>`<div class="recent-row">
   <button data-action="open" data-val="${p.id}"><span class="doc" style="--t:${p.color}">${icon('file')}</span>
-  <span class="rtitle"><span class="paper-title">${presentationBadges(p)}<b>${esc(p.f[1])}</b></span><small>${esc([p.f[2],shortDate(p.f[3])].filter(Boolean).join(' · ')||uiLabel(p.group))}</small></span>
+  <span class="rtitle"><span class="paper-title">${presentationBadges(p)}<b>${esc(p.f[1])}</b></span><small>${esc([p.venue,p.f[2],shortDate(p.f[3])].filter(Boolean).join(' · ')||uiLabel(p.group))}</small></span>
   <span class="group" style="color:${p.color}">${esc(uiLabel(p.group))}</span>${status(p)}</button>${star(p)}</div>`).join('')}</div>
   </div>`
 }
@@ -436,7 +436,7 @@ function renderList(){
   <input type="checkbox" data-check="${p.id}" aria-label="${tr('选择 ','Select ')}${esc(p.f[1])}" ${chosen.has(p.id)?'checked':''}>
   <button data-action="select" data-val="${p.id}" class="row-content" title="${esc(p.f[1])}">
     <span class="paper-title">${presentationBadges(p)}<b>${esc(p.f[1])}</b></span>
-    <div class="meta">${status(p)}<small>${esc([shortDate(p.f[3]),p.f[2]].filter(Boolean).join('  ·  '))}</small>${p.models.slice(0,2).map(m=>`<span>${esc(uiLabel(m))}</span>`).join('')}${p.categories.slice(0,2).map(m=>`<span>${esc(uiLabel(m))}</span>`).join('')}</div>
+    <div class="meta">${status(p)}${p.venue?`<span class="venue">${esc(p.venue)}</span>`:''}<small>${esc([shortDate(p.f[3]),p.f[2]].filter(Boolean).join('  ·  '))}</small>${p.models.slice(0,2).map(m=>`<span>${esc(uiLabel(m))}</span>`).join('')}${p.categories.slice(0,2).map(m=>`<span>${esc(uiLabel(m))}</span>`).join('')}</div>
   </button>${star(p)}</article>`).join('')||`<div class="empty">${tr('没有找到匹配的文献','No matching papers')}<br>${btn('reset',tr('清除筛选和搜索','Reset filters and search'),'','secondary')}</div>`
 }
 const chips=(p,k)=>facetValues(p,k).map(v=>{
@@ -636,7 +636,7 @@ function renderDetail(){
   }
   const f=p.f
   const fields=['','','',tr('日期','Date'),tr('会议 / 状态','Venue / status'),tr('原始模态','Original modality'),tr('方法概述','Method summary'),tr('训练要求','Training requirements'),tr('压缩与效率（论文自报）','Reported compression and efficiency'),tr('主要基准','Benchmarks'),'','',tr('收录批次','Import batch')]
-  d.innerHTML=`<div class="topline">${mobileBack()}<span style="color:${p.color}">${esc(uiLabel(p.group))}</span><span>${esc(shortDate(f[3]))}</span>
+  d.innerHTML=`<div class="topline">${mobileBack()}<span style="color:${p.color}">${esc(uiLabel(p.group))}</span><span>${esc(shortDate(f[3]))}</span>${p.venue?`<span class="venue">${esc(p.venue)}</span>`:''}
     ${btn('edit',icon('edit'),p.id,'icon',tr('编辑论文信息','Edit paper'))}${star(p)}</div>
   ${presentationInfo(p)}<h2>${esc(f[1])}</h2>
   <p class="muted authors">${esc(f[2])}</p>

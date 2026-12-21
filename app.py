@@ -24,6 +24,7 @@ from keywords import enrich
 from preferences import DEFAULTS, apply_rules, library_path, parse_rules, read_settings, save_settings
 import deep_read
 import paper_pdf
+import venues
 import citation_import
 
 BASE = Path(__file__).resolve().parent
@@ -510,6 +511,36 @@ def pdf_action(req):
     return dict(id=key, hasPdf=True)
 
 
+def find_venue(req):
+    """Fill in where a paper was published, unless the reader already wrote a venue."""
+    key = req.get("id")
+    if (not isinstance(key, str) or not re.fullmatch("[a-f0-9]{64}", key)
+            or not isinstance(req.get("rev"), str) or not isinstance(req.get("force", False), bool)):
+        raise ValueError("请选择一篇有效的论文。")
+    with lock:
+        paper = snapshot()[0].get(key)
+    if not paper or paper.get("rev") != req["rev"]:
+        raise Conflict("论文已更新，请刷新文献库后重试。")
+    current = paper["f"][4].strip()
+    if current not in ("", venues.PREPRINT) and not req.get("force", False):
+        return dict(id=key, title=paper["f"][1], venue=venues.label(current) or current, changed=False)
+    # Network lookups run outside the library lock. save() checks the revision again.
+    found = ""
+    identifier = arxiv_key(paper["f"][11]) or paper.get("sources", {}).get("arxiv")
+    if identifier:
+        try:
+            found = fetch_arxiv(identifier).get("venue", "")
+        except ValueError:
+            pass
+    found = found or venues.from_dblp(paper["f"][1])
+    if not found or found == current:
+        return dict(id=key, title=paper["f"][1], venue=venues.label(current), changed=False)
+    fields = list(paper["f"])
+    fields[4] = found
+    save(dict(id=key, rev=paper["rev"], changes=dict(f=fields)))
+    return dict(id=key, title=paper["f"][1], venue=venues.label(found) or found, changed=True)
+
+
 def import_paper(source):
     identifier = parse_arxiv(source)
 
@@ -532,6 +563,9 @@ def import_paper(source):
             return found
         info = fetch_arxiv(identifier)
         title = info["title"]
+        if not info.get("venue"):
+            # Authors often skip updating arXiv after acceptance. DBLP knows the published version.
+            info["venue"] = venues.from_dblp(title)
         url = "https://arxiv.org/abs/" + identifier
         fields = ["", title, info["authors"], info["date"], info.get("venue", "arXiv 预印本"),
                   "", "", "", "", "", "", url, datetime.date.today().isoformat()]
@@ -687,6 +721,7 @@ def api():
     for p in items:
         if (readings / (p["id"] + ".json")).is_file():
             p["hasReading"] = True
+        p["venue"] = venues.label(p["f"][4])
         if p["id"] in saved_pdfs:
             p["hasPdf"] = True
         p.update(paper_labels(p))
@@ -755,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(write=True):
             return self.reply("禁止访问", 403)
-        if sync_info.get("demo") and self.path in ("/import", "/chat", "/deep-read", "/sync"):
+        if sync_info.get("demo") and self.path in ("/import", "/chat", "/deep-read", "/sync", "/venue"):
             return self.reply("演示库不联网。请运行 python3 app.py 使用自己的文献库。", 403)
         library = self.headers.get("X-ArxTerrace-Library")
         if library is not None and library != library_id():
@@ -765,7 +800,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_sync()
                 result = sync_info.copy()
             return self.reply(result)
-        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf"):
+        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf", "/venue"):
             return self.reply("路径不存在", 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -787,6 +822,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = import_file(req)
             elif self.path == "/pdf":
                 result = pdf_action(req)
+            elif self.path == "/venue":
+                result = find_venue(req)
             elif self.path == "/import":
                 result = import_paper(req.get("source"))
             else:

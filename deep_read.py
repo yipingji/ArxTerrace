@@ -123,7 +123,10 @@ def analyze(paper, pages, language="zh"):
     existing = [t for t in paper.get("tags", []) if gpt.label_key(t) not in datasets][:150]
     payload = dict(title=paper["f"][1], existing=existing, partial=partial, pages=selected)
     prompt = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    raw = gpt.run_chat(prompt, instructions=PROMPTS[language], schema=SCHEMA, timeout=360, effort="medium")
+    effort = gpt.setting("ARXTERRACE_READ_EFFORT", "medium")
+    # Deeper reasoning takes longer. Allow it instead of failing the report.
+    raw = gpt.run_chat(prompt, instructions=PROMPTS[language], schema=SCHEMA,
+                       timeout=900 if effort in ("high", "xhigh") else 360, effort=effort)
     try:
         data = json.loads(raw)
         if (not isinstance(data, dict) or not isinstance(data.get("keywords"), list)

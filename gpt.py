@@ -1,6 +1,7 @@
 """Stateless, explicit paper questions through the local ChatGPT-authenticated Codex CLI."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -56,7 +57,20 @@ def chat_enabled():
     return bool(executable())
 
 
-def run_chat(prompt, *, instructions=INSTRUCTIONS, schema=SCHEMA, timeout=120, effort="low"):
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
+
+
+def setting(name, default):
+    """Model and effort overrides from the environment, e.g. ~/.config/arxterrace.env."""
+    value = os.environ.get(name, "").strip()
+    if name.endswith("_EFFORT"):
+        return value.lower() if value.lower() in EFFORTS else default
+    return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}", value) else default
+
+
+def run_chat(prompt, *, instructions=INSTRUCTIONS, schema=SCHEMA, timeout=120, effort=None):
+    effort = effort or setting("ARXTERRACE_CHAT_EFFORT", "low")
+    model = setting("ARXTERRACE_MODEL", "")
     cli = executable()
     if not cli:
         raise ValueError("未找到 Codex，请安装并用 ChatGPT 登录。")
@@ -79,6 +93,8 @@ def run_chat(prompt, *, instructions=INSTRUCTIONS, schema=SCHEMA, timeout=120, e
                    "--skip-git-repo-check", "--output-schema", str(schema_path), "--color", "never"]
             for feature in DISABLED:
                 cmd.extend(["--disable", feature])
+            if model:
+                cmd.extend(["-c", "model=" + json.dumps(model)])
             for option in (*CONFIG, "model_reasoning_effort=" + json.dumps(effort),
                            "developer_instructions=" + json.dumps(instructions, ensure_ascii=False)):
                 cmd.extend(["-c", option])

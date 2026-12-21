@@ -49,8 +49,10 @@ class PresentationTest(unittest.TestCase):
         self.assertEqual(venue("Accepted to ICLR 2026 as an <b>Oral</b> presentation. More details"),
                          "Accepted to ICLR 2026 as an Oral presentation")
         self.assertEqual(venue("NeurIPS 2026 (Spotlight)"), "NeurIPS 2026 (Spotlight)")
-        for comment in ["", "Accepted to ICML 2024", "ICLR 2024 Oral?", "Submitted for Oral at ACL 2025",
-                        "A new dataset on oral health at ACL 2025"]:
+        # Other accepted venues are recorded as a short label without a presentation badge.
+        self.assertEqual(venue("Accepted to ICML 2024"), "ICML 2024")
+        self.assertEqual(venue("A new dataset on oral health at ACL 2025"), "ACL 2025")
+        for comment in ["", "ICLR 2024 Oral?", "Submitted for Oral at ACL 2025", "12 pages, 4 figures"]:
             self.assertIsNone(venue(comment))
 
     def test_backfill_manual_override_and_agent_search(self):

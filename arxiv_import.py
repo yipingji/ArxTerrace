@@ -8,6 +8,7 @@ from threading import Lock
 import time
 
 from paper_presentations import arxiv_venue
+from venues import from_text
 
 
 _INVALID = "请输入有效的 arXiv 编号或 arxiv.org 上的 abs、pdf、html 链接。"
@@ -74,12 +75,16 @@ class _Head(HTMLParser):
         self.done = False
         self.comments = []
         self.in_comments = False
+        self.jref = []
+        self.in_jref = False
 
     def handle_starttag(self, tag, attrs):
         if tag == "body":
             self.done = True
         if self.done and tag == "td":
-            self.in_comments = "comments" in (dict(attrs).get("class") or "").split()
+            classes = (dict(attrs).get("class") or "").split()
+            self.in_comments = "comments" in classes
+            self.in_jref = "jref" in classes
         if self.done or tag != "meta":
             return
         attrs = dict(attrs)
@@ -91,10 +96,12 @@ class _Head(HTMLParser):
     def handle_data(self, data):
         if self.in_comments:
             self.comments.append(data)
+        if self.in_jref:
+            self.jref.append(data)
 
     def handle_endtag(self, tag):
         if tag == "td":
-            self.in_comments = False
+            self.in_comments = self.in_jref = False
 
 
 def _author(name):
@@ -126,7 +133,9 @@ def _metadata(identifier, body):
     if not authors:
         raise ValueError(_INCOMPLETE)
     result = dict(title=title, authors=authors, date=submitted.isoformat(), abstract=abstract)
-    venue = arxiv_venue(" ".join(head.comments))
+    comments = " ".join(head.comments)
+    # A presentation statement keeps its wording so Oral and Spotlight badges still apply.
+    venue = arxiv_venue(comments) or from_text(" ".join(head.jref)) or from_text(comments)
     if venue:
         result["venue"] = venue
     return result

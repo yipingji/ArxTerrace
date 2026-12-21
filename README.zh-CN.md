@@ -50,6 +50,7 @@ cd ArxTerrace
 | 自定义研究方向 | 在文献库设置中配置匹配规则，例如 `图学习 = graph neural network, GNN`。手动分类优先于自动推断。内置规则以机器学习领域为主。 |
 | 会议报告标记 | 「Oral / Spotlight」汇总已标注报告形式的论文。报告形式支持手动校正，星标表示个人收藏。 |
 | 本机 PDF 与高亮 | 在论文详情点「保存 PDF 到本机」，有 arXiv 链接时自动下载，否则选择本地文件。之后点「打开 PDF 高亮」用系统 PDF 阅读器（macOS 默认「预览」）打开，高亮和批注直接写进 PDF 文件。在 `~/.config/arxterrace.env` 写入 `ARXTERRACE_PDF_APP=Skim` 可换用其他阅读器。已保存的 PDF 只有点「替换」才会被覆盖，GPT 精读也会优先读取这份副本。 |
+| 发表会议 | 收录 arXiv 论文时，先读作者在 arXiv 上的备注和期刊引用，找不到再按标题精确查询 DBLP，记录为「ICLR 2025」这样的简称，显示在列表和详情中。只写了投稿或在审的不会记录。已有论文运行 `python3 arxterrace.py venue` 批量补全，手动填写的会议不会被覆盖。 |
 | 问答与精读 | 「问 GPT」依据文献元数据回答问题。「GPT 精读」提取 PDF 文本，归纳研究问题、方法、训练、实验、结果和局限，并提供复现建议。每次最多补充 5 个附有页码和引文的关键词，支持当次撤销。 |
 
 ## 版本更新与数据保留
@@ -118,7 +119,10 @@ python3 arxterrace.py search --group "KV Cache 压缩" --model VLM
 ```sh
 python3 arxterrace.py add 1706.03762 https://arxiv.org/abs/1810.04805
 python3 arxterrace.py search 1706.03762
+python3 arxterrace.py venue        # 为预印本补全发表会议，--force 重新查找全部
 ```
+
+GPT 使用 Codex 的默认模型，问答 effort 为 low，精读为 medium。可在 `~/.config/arxterrace.env` 设置 `ARXTERRACE_MODEL`、`ARXTERRACE_CHAT_EFFORT` 和 `ARXTERRACE_READ_EFFORT`（minimal、low、medium、high、xhigh）。high 及以上的精读最多等待 15 分钟。
 
 ### 3. MCP 客户端配置
 

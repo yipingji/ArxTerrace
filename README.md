@@ -120,7 +120,12 @@ Start the library server first. The following commands use the default port and 
 python3 arxterrace.py add 1706.03762 1810.04805
 python3 arxterrace.py search "Attention Is All You Need"
 python3 arxterrace.py search --model LLM --dataset "LongBench v2"
+python3 arxterrace.py venue      # fill in where preprints were published; --force rechecks all
 ```
+
+New arXiv imports record a short venue such as "ICLR 2025" from the authors' arXiv comments or journal reference, then from an exact-title DBLP match. Statements that a paper is only submitted or under review are ignored, and `venue` never overwrites a venue you entered.
+
+GPT uses Codex's default model with low effort for questions and medium for deep reading. Set `ARXTERRACE_MODEL`, `ARXTERRACE_CHAT_EFFORT` or `ARXTERRACE_READ_EFFORT` (minimal, low, medium, high, xhigh) in `~/.config/arxterrace.env` to change them.
 
 `add` saves records. `search` prints the shortest unique ID prefix of at least ten characters in its first column. Substitute a returned prefix for `SHORT_ID` to preview a manual edit.
 
