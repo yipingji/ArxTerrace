@@ -239,8 +239,9 @@ def main(argv=None):
         if args.command == "citations":
             print("正在从 Semantic Scholar 更新被引次数…", flush=True)
             result = request("/citations", {"force": args.force})
-            print(f"完成：{result['counted']} / {result['papers']} 篇论文有被引次数。"
-                  "其余论文 Semantic Scholar 暂未收录，或因限流稍后会自动重试。")
+            print(f"完成：{result['counted']} / {result['papers']} 篇论文有被引次数。刷新浏览器即可看到。")
+            if result["counted"] < result["papers"]:
+                print("其余论文 Semantic Scholar 暂未收录，或因限流稍后会自动重试。")
             return 0
         result = request("/api")
         if not isinstance(result, dict) or not isinstance(result.get("items"), list):
