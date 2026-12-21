@@ -22,7 +22,7 @@ def request(path, payload=None):
         req.add_header("Content-Type", "application/json")
     try:
         # 本地的笔记与标签不经过系统代理。
-        timeout = {"/import": 35, "/venue": 60}.get(path, 10)
+        timeout = {"/import": 35, "/venue": 60, "/citations": 900}.get(path, 10)
         with build_opener(ProxyHandler({})).open(req, timeout=timeout) as response:
             return json.load(response)
     except HTTPError as exc:
@@ -230,10 +230,18 @@ def main(argv=None):
     tagging.add_argument("--dry-run", action="store_true", help="仅预览，不保存")
     venue = commands.add_parser("venue", help="为预印本查找发表的会议或期刊（arXiv 备注与 DBLP）")
     venue.add_argument("--force", action="store_true", help="重新查找所有论文，覆盖已有的会议信息")
+    cites = commands.add_parser("citations", help="从 Semantic Scholar 更新被引次数（服务每天也会自动更新）")
+    cites.add_argument("--force", action="store_true", help="忽略一天内的缓存，全部重新查询")
     args = parser.parse_args(argv)
     try:
         if args.command == "add":
             return add_papers(args.sources)
+        if args.command == "citations":
+            print("正在从 Semantic Scholar 更新被引次数…", flush=True)
+            result = request("/citations", {"force": args.force})
+            print(f"完成：{result['counted']} / {result['papers']} 篇论文有被引次数。"
+                  "其余论文 Semantic Scholar 暂未收录，或因限流稍后会自动重试。")
+            return 0
         result = request("/api")
         if not isinstance(result, dict) or not isinstance(result.get("items"), list):
             raise ValueError("找不到文献列表，请确认端口是否正确")

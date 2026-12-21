@@ -55,7 +55,7 @@ const interfaceTranslations={
   '添加论文 (A) · 可直接粘贴 arXiv 链接':'Add papers (A) · Paste arXiv links',
   '添加论文':'Add papers','文献库设置':'Library settings','使用说明与快捷键':'Help & shortcuts',
   '正在打开文献库…':'Opening library…','返回浏览':'Back to browse','筛选':'Filters','排序方式':'Sort by',
-  '默认顺序':'Default order','最近修改':'Last edited','发表时间':'Published','标题 A–Z':'Title A–Z',
+  '默认顺序':'Default order','最近修改':'Last edited','发表时间':'Published','标题 A–Z':'Title A–Z','被引次数':'Citations',
   '已选筛选条件':'Active filters','全选':'Select all','取消多选':'Clear selection','调整详情宽度':'Resize details',
   '拖动调整宽度 · 双击恢复默认':'Drag to resize · Double-click to reset','论文详情':'Paper details',
   '按关键词选择节点':'Filter nodes by keyword','研究方向':'Topics','模型与模态':'Models & modalities',

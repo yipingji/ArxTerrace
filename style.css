@@ -543,3 +543,5 @@ dialog:has(#citation-file) .primary:disabled{cursor:default}
 }
 .venue{color:var(--teal);font-weight:600;font-size:12px;white-space:nowrap}
 .meta span.venue{color:var(--teal);max-width:none;flex-shrink:0}
+.cites{color:var(--muted);font-size:12px;white-space:nowrap}
+.meta span.cites{background:none;padding:0 2px;max-width:none;flex-shrink:0}

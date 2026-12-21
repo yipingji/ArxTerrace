@@ -25,6 +25,7 @@ from preferences import DEFAULTS, apply_rules, library_path, parse_rules, read_s
 import deep_read
 import paper_pdf
 import venues
+import citation_counts
 import citation_import
 
 BASE = Path(__file__).resolve().parent
@@ -78,6 +79,8 @@ events = DATA / "events"
 stamp = DATA / "stamp"
 lock = threading.Lock()
 import_lock = threading.Lock()
+citing = threading.Lock()
+citation_wake = threading.Event()
 wake = threading.Event()
 sync_info = dict(status="仅保存在本机" if OFFLINE else "等待同步",
                  syncState="offline" if OFFLINE else "pending", lastSync=None)
@@ -541,6 +544,31 @@ def find_venue(req):
     return dict(id=key, title=paper["f"][1], venue=venues.label(found) or found, changed=True)
 
 
+def refresh_citations(force=False):
+    """Refresh stale citation counts. Network requests run outside the library lock."""
+    if not citing.acquire(blocking=False):
+        raise ValueError("正在更新被引次数，请稍后再试。")
+    try:
+        with lock:
+            papers = list(snapshot()[0].values())
+        ids = {p["id"]: arxiv_key(p["f"][11]) or (p.get("sources") or {}).get("arxiv", "") for p in papers}
+        known = citation_counts.refresh(DATA, papers, ids, force=force)
+        return dict(papers=len(papers), counted=known)
+    finally:
+        citing.release()
+
+
+def citations_loop():
+    # Counts older than a day are refreshed at start, after imports and every few hours.
+    while True:
+        citation_wake.clear()
+        try:
+            refresh_citations()
+        except Exception:
+            logging.exception("更新被引次数失败")
+        citation_wake.wait(6 * 3600)
+
+
 def import_paper(source):
     identifier = parse_arxiv(source)
 
@@ -578,6 +606,7 @@ def import_paper(source):
             if found:
                 return found
             raise
+        citation_wake.set()
         return dict(id=key, title=title, created=True)
     finally:
         import_lock.release()
@@ -717,11 +746,15 @@ def api():
         info.update(status=f"{invalid} 个记录文件异常", syncState="error")
     items = list(papers.values())
     saved_pdfs = paper_pdf.keys(DATA)
+    counts = citation_counts.read(DATA)
     readings = DATA / "readings"
     for p in items:
         if (readings / (p["id"] + ".json")).is_file():
             p["hasReading"] = True
         p["venue"] = venues.label(p["f"][4])
+        count = counts.get(p["id"], {}).get("count")
+        if isinstance(count, int):
+            p["citations"] = count
         if p["id"] in saved_pdfs:
             p["hasPdf"] = True
         p.update(paper_labels(p))
@@ -790,7 +823,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(write=True):
             return self.reply("禁止访问", 403)
-        if sync_info.get("demo") and self.path in ("/import", "/chat", "/deep-read", "/sync", "/venue"):
+        if sync_info.get("demo") and self.path in ("/import", "/chat", "/deep-read", "/sync", "/venue", "/citations"):
             return self.reply("演示库不联网。请运行 python3 app.py 使用自己的文献库。", 403)
         library = self.headers.get("X-ArxTerrace-Library")
         if library is not None and library != library_id():
@@ -800,7 +833,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_sync()
                 result = sync_info.copy()
             return self.reply(result)
-        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf", "/venue"):
+        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf", "/venue", "/citations"):
             return self.reply("路径不存在", 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -824,6 +857,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = pdf_action(req)
             elif self.path == "/venue":
                 result = find_venue(req)
+            elif self.path == "/citations":
+                if not isinstance(req.get("force", False), bool):
+                    raise ValueError("无效的请求")
+                result = refresh_citations(req.get("force", False))
             elif self.path == "/import":
                 result = import_paper(req.get("source"))
             else:
@@ -856,6 +893,8 @@ def serve():
         print(f"ArxTerrace · http://127.0.0.1:{server.server_port}/", flush=True)
         if not OFFLINE:
             threading.Thread(target=sync, daemon=True).start()
+        if not sync_info.get("demo") and os.environ.get("ARXTERRACE_CITATIONS") != "0":
+            threading.Thread(target=citations_loop, daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

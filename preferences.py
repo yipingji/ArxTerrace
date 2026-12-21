@@ -75,7 +75,7 @@ def validate_settings(data):
     if len(values["name"]) > 48 or not values["name"].isprintable():
         raise ValueError("文献库名称最多 48 个字符")
     if values["startPage"] not in ("home", "list", "graph") or values["sort"] not in (
-            "original", "recent", "date", "title"):
+            "original", "recent", "date", "title", "citations"):
         raise ValueError("请选择打开页面和排序方式")
     if len(values["rules"]) > 4096:
         raise ValueError("自动分类规则最多 4096 个字符")

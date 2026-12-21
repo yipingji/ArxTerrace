@@ -93,6 +93,7 @@ Open [the second library](http://127.0.0.1:18745/). Set `ARXTERRACE_PORT=18745` 
 | `events/` | Paper records and edits, including notes, stars and reading progress | When enabled |
 | `settings.json` | Library name, default view, sort order and topic rules | Local only |
 | `readings/` | Saved GPT reports and supporting excerpts | Local only |
+| `citations.json` | Citation counts from Semantic Scholar, refreshed daily | Local only |
 | `pdfs/` | Paper PDFs saved locally, with your highlights and notes | When enabled. A copy changed on one computer replaces the other; if both changed, both are kept and the other version goes to `pdfs/conflicts/`. Nothing is deleted. Set `ARXTERRACE_PDF_SYNC=0` to keep PDFs local |
 | `drive.json` | Optional remote folder configuration | Local only |
 
@@ -121,6 +122,7 @@ python3 arxterrace.py add 1706.03762 1810.04805
 python3 arxterrace.py search "Attention Is All You Need"
 python3 arxterrace.py search --model LLM --dataset "LongBench v2"
 python3 arxterrace.py venue      # fill in where preprints were published; --force rechecks all
+python3 arxterrace.py citations  # refresh citation counts now; --force ignores the daily cache
 ```
 
 New arXiv imports record a short venue such as "ICLR 2025" from the authors' arXiv comments or journal reference, then from an exact-title DBLP match. Statements that a paper is only submitted or under review are ignored, and `venue` never overwrites a venue you entered.
