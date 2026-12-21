@@ -1,6 +1,6 @@
 # ArxTerrace agent guide
 
-Read the [Chinese README](README.md#agent) or [English guide](README.en.md) and
+Read the [English README](README.md#cli-and-agent-integration) or [Chinese guide](README.zh-CN.md#agent) and
 [contributor notes](CONTRIBUTING.md#working-with-an-agent) before working on this project.
 
 - Run `python3 demo.py` for a disposable, offline library. Use the port printed at startup.

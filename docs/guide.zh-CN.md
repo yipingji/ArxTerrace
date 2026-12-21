@@ -1,6 +1,6 @@
 # ArxTerrace 使用指南
 
-[项目主页](../README.md) · [English](../README.en.md) · [接入 Agent](../MCP.md)
+[中文项目说明](../README.zh-CN.md) · [English](../README.md) · [接入 Agent](../MCP.md)
 
 ## 设置自己的文献库
 

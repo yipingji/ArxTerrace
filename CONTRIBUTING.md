@@ -1,6 +1,6 @@
 # Contributing to ArxTerrace
 
-[English overview](README.en.md) · [中文首页](README.md) · [中文使用指南](docs/guide.zh-CN.md) · [MCP guide in Chinese](MCP.md) · [MIT license](LICENSE)
+[English overview](README.md) · [简体中文](README.zh-CN.md) · [中文使用指南](docs/guide.zh-CN.md) · [MCP guide in Chinese](MCP.md) · [MIT license](LICENSE)
 
 Bug reports, improvements to classification rules, translations and tests are welcome. For a reproducible bug report, include your Linux distribution, Python version, browser, interface language, the steps you took and what you expected to see. Use fictional papers. If a report involves a private paper or a credential, leave those details out of public issues and attachments.
 
