@@ -47,7 +47,9 @@ Run the command for the desired mode from the directory containing `app.py`.
 
 ### Local PDFs and highlighting
 
-In a paper's details, choose **Save PDF locally**. Papers with an arXiv link are downloaded; for others, choose the file. **Open PDF to highlight** opens the copy in your system PDF app (Preview on macOS), which saves highlights and notes into the file. Set `ARXTERRACE_PDF_APP=Skim` in `~/.config/arxterrace.env` to use another app on macOS. A saved copy is only overwritten when you choose **Replace**, and GPT Deep Read reads it instead of downloading the paper again.
+Papers added with an arXiv link are downloaded in the background right away. To download copies for papers added earlier, run `python3 arxterrace.py pdfs` once on one computer; sync brings them to the others. Set `ARXTERRACE_AUTO_PDF=0` to turn automatic downloads off. For other papers, choose **Save PDF locally** in the paper's details and pick the file. **Open PDF to highlight** opens the copy in your system PDF app (Preview on macOS), which saves highlights and notes into the file. Set `ARXTERRACE_PDF_APP=Skim` in `~/.config/arxterrace.env` to use another app on macOS. A saved copy is only overwritten when you choose **Replace**, and GPT Deep Read reads it instead of downloading the paper again.
+
+To delete a paper, choose **Delete paper** at the bottom of its edit dialog, or select several papers and choose **Delete selected**. The paper leaves every computer that syncs the library. Its local PDF, with your highlights, moves to the macOS Trash, and the Google Drive copy to the Drive trash. **Undo** in the notice restores the paper with its notes and downloads the PDF again. Adding a deleted paper again also brings back its notes.
 
 ### Bibliography import
 
@@ -94,7 +96,7 @@ Open [the second library](http://127.0.0.1:18745/). Set `ARXTERRACE_PORT=18745` 
 | `settings.json` | Library name, default view, sort order and topic rules | Local only |
 | `readings/` | Saved GPT reports and supporting excerpts | Local only |
 | `citations.json` | Citation counts from Semantic Scholar, refreshed daily | Local only |
-| `pdfs/` | Paper PDFs saved locally, with your highlights and notes | When enabled. A copy changed on one computer replaces the other; if both changed, both are kept and the other version goes to `pdfs/conflicts/`. Nothing is deleted. Set `ARXTERRACE_PDF_SYNC=0` to keep PDFs local |
+| `pdfs/` | Paper PDFs saved locally, with your highlights and notes | When enabled. A copy changed on one computer replaces the other; if both changed, both are kept and the other version goes to `pdfs/conflicts/`. A copy is deleted only with its paper Set `ARXTERRACE_PDF_SYNC=0` to keep PDFs local |
 | `drive.json` | Optional remote folder configuration | Local only |
 
 For a backup, stop the service and copy the **whole data directory** to a private location. Keep that directory outside your source tree. Browser preferences such as language and panel width live in the browser.

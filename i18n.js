@@ -168,6 +168,8 @@ const errorTranslations={
   "PDF 两台电脑都改过，另一台的版本已存到 pdfs/conflicts":"A PDF changed on two computers. The other version was kept in pdfs/conflicts.",
   "PDF 同步需要远端支持 MD5、SHA-1 或 SHA-256 校验。":"PDF sync needs a remote that supports MD5, SHA-1 or SHA-256 hashes.",
   "找不到打开 PDF 的程序。":"No app was found to open the PDF.",
+  "删除论文时不能同时修改其他内容":"A deletion cannot be combined with other changes.",
+  "无效的删除请求":"Invalid delete request.",
   "PDF 保存或打开失败，请检查存储空间和权限。":"Could not save or open the PDF. Check disk space and permissions.",
   "无法读取这个 PDF。":"Could not read this PDF.",
   "PDF 超过 32 MiB，未读取。":"The PDF exceeds the 32 MiB limit.",

@@ -50,7 +50,8 @@ cd ArxTerrace
 | 筛选与分类 | 同类条件取并集，跨类别条件取交集。点击标签文字进行筛选，点击标签右侧的 × 移除标签。选择多篇论文后可批量追加分类。 |
 | 自定义研究方向 | 在文献库设置中配置匹配规则，例如 `图学习 = graph neural network, GNN`。手动分类优先于自动推断。内置规则以机器学习领域为主。 |
 | 会议报告标记 | 「Oral / Spotlight」汇总已标注报告形式的论文。报告形式支持手动校正，星标表示个人收藏。 |
-| 本机 PDF 与高亮 | 在论文详情点「保存 PDF 到本机」，有 arXiv 链接时自动下载，否则选择本地文件。之后点「打开 PDF 高亮」用系统 PDF 阅读器（macOS 默认「预览」）打开，高亮和批注直接写进 PDF 文件。在 `~/.config/arxterrace.env` 写入 `ARXTERRACE_PDF_APP=Skim` 可换用其他阅读器。已保存的 PDF 只有点「替换」才会被覆盖，GPT 精读也会优先读取这份副本。 |
+| 本机 PDF 与高亮 | 带 arXiv 链接的论文一收录就在后台自动下载 PDF。之前收录的论文，在任意一台电脑上运行一次 `python3 arxterrace.py pdfs` 补下载，同步会带到其他电脑。在 `~/.config/arxterrace.env` 写入 `ARXTERRACE_AUTO_PDF=0` 可关闭自动下载。没有 arXiv 链接的论文，在详情点「保存 PDF 到本机」选择文件。之后点「打开 PDF 高亮」用系统 PDF 阅读器（macOS 默认「预览」）打开，高亮和批注直接写进 PDF 文件。在 `~/.config/arxterrace.env` 写入 `ARXTERRACE_PDF_APP=Skim` 可换用其他阅读器。已保存的 PDF 只有点「替换」才会被覆盖，GPT 精读也会优先读取这份副本。 |
+| 删除论文 | 在论文的编辑窗口底部点「删除论文」，或勾选多篇后点「删除所选论文」。所有同步的电脑都会删除这些论文：本机 PDF（含高亮）移到废纸篓，Google Drive 上的副本移到 Drive 回收站。点提示里的「撤销」可恢复论文和笔记，PDF 会重新下载。之后重新收录同一篇论文，原来的笔记也会回来。 |
 | 发表会议 | 收录 arXiv 论文时，先读作者在 arXiv 上的备注和期刊引用，找不到再按标题精确查询 DBLP，记录为「ICLR 2025」这样的简称，显示在列表和详情中。只写了投稿或在审的不会记录。已有论文运行 `python3 arxterrace.py venue` 批量补全，手动填写的会议不会被覆盖。 |
 | 被引次数 | 从 Semantic Scholar 获取，显示在列表和详情中，排序可选「被引次数」。服务启动时、导入新论文后和每天自动更新，只保存在本机的 `citations.json`，不参与同步。运行 `python3 arxterrace.py citations` 可立即更新，设置 `ARXTERRACE_CITATIONS=0` 可关闭。 |
 | 问答与精读 | 「问 GPT」依据文献元数据回答问题。「GPT 精读」提取 PDF 文本，归纳研究问题、方法、训练、实验、结果和局限，并提供复现建议。每次最多补充 5 个附有页码和引文的关键词，支持当次撤销。 |
@@ -76,7 +77,7 @@ ARXTERRACE_DATA_DIR="$HOME/.local/share/arxterrace-work" ARXTERRACE_PORT=18745 p
 | `events/` | 文献、标签、笔记、收藏、阅读状态和历史编辑 | 开启后同步，包括此前的历史 |
 | `readings/` | GPT 精读报告和证据摘录 | 仅本机 |
 | `citations.json` | 被引次数缓存 | 仅本机 |
-| `pdfs/` | 保存到本机的论文 PDF，含你的高亮和批注 | 开启后同步。只在一台电脑改过时覆盖另一台；两台都改过时两份都保留，另一台的版本放在 `pdfs/conflicts/`。从不删除。设置 `ARXTERRACE_PDF_SYNC=0` 可只留本机 |
+| `pdfs/` | 保存到本机的论文 PDF，含你的高亮和批注 | 开启后同步。只在一台电脑改过时覆盖另一台；两台都改过时两份都保留，另一台的版本放在 `pdfs/conflicts/`。只有删除论文时才会删除 PDF。设置 `ARXTERRACE_PDF_SYNC=0` 可只留本机 |
 | `settings.json` | 名称、默认页面、排序与自动分类规则 | 仅本机 |
 | `drive.json` | 用户自行配置的远端目录 | 仅本机 |
 

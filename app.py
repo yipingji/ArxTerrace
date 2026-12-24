@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import re
 import subprocess
 import tempfile
@@ -24,6 +25,7 @@ from keywords import enrich
 from preferences import DEFAULTS, apply_rules, library_path, parse_rules, read_settings, save_settings
 import deep_read
 import paper_pdf
+import paper_text
 import venues
 import citation_counts
 import citation_import
@@ -165,8 +167,10 @@ def validate_fields(fields):
 
 def validate(changes, fields):
     if not isinstance(changes, dict) or changes.keys() - LIST_FIELDS - {
-            "note", "state", "star", "f", "group", "abstract", "sources", "presentation"}:
+            "note", "state", "star", "f", "group", "abstract", "sources", "presentation", "deleted"}:
         raise ValueError("无法识别的修改")
+    if not isinstance(changes.get("deleted", False), bool):
+        raise ValueError("无效的删除请求")
     choice = changes.get("presentation", "auto")
     if not isinstance(choice, str) or choice not in OVERRIDES:
         raise ValueError("无效的报告形式")
@@ -254,7 +258,8 @@ def apply_edit(p, e, name):
         p["modified"] = name[:19]
 
 
-def snapshot():
+def snapshot(include_deleted=False):
+    """Replay the event log. Deleted papers are left out unless asked for."""
     papers = read(book) if book.exists() else {}
     invalid = 0
     for path in sorted(events.glob("*.json")):
@@ -266,7 +271,14 @@ def snapshot():
         for e in records:
             p = papers.setdefault(e["id"], dict(id=e["id"], f=e["f"]))
             apply_edit(p, e, path.stem)
+    if not include_deleted:
+        papers = {k: p for k, p in papers.items() if not p.get("deleted")}
     return papers, invalid
+
+
+def split_deleted(papers):
+    return ({k: p for k, p in papers.items() if not p.get("deleted")},
+            {k: p for k, p in papers.items() if p.get("deleted")})
 
 
 def library():
@@ -336,7 +348,7 @@ def prepare_labels(p, changes, new):
             changes[key] = values
 
 
-def prepare(e, papers, known_arxiv=None):
+def prepare(e, papers, known_arxiv=None, removed=None):
     if not isinstance(e, dict):
         raise ValueError("无效的请求")
     if "new" in e:
@@ -355,11 +367,19 @@ def prepare(e, papers, known_arxiv=None):
         p = dict(id=key, f=fields)
     else:
         p = papers.get(e.get("id"))
-        if not p or e.get("rev") != p.get("rev"):
+        restore = (removed or {}).get(e.get("id"))
+        if not p and restore and e.get("changes") == {"deleted": False}:
+            # Undoing a deletion. Nothing else can have changed a deleted paper.
+            p = restore
+        elif not p or e.get("rev") != p.get("rev"):
             raise Conflict("记录已更新，请保留当前编辑内容并刷新后重试")
     changes = e.get("changes", {})
     validate(changes, p["f"])
     changes = changes.copy()
+    if "deleted" in changes and (len(changes) > 1 or "new" in e or e.get("backfill") or e.get("autotag")):
+        raise ValueError("删除论文时不能同时修改其他内容")
+    if "new" in e and p["id"] in (removed or {}):
+        changes["deleted"] = False                       # adding a deleted paper again
     backfill = e.get("backfill") is True
     if backfill:
         # A metadata backfill must only fill gaps and append verified labels.
@@ -393,20 +413,20 @@ def save_batch(requests):
         raise ValueError("请先选择论文")
     with lock:
         events.mkdir(parents=True, exist_ok=True)
-        papers, invalid = snapshot()
+        papers, invalid = snapshot(include_deleted=True)
         if invalid:
             raise Conflict("本机存在异常记录，请修复后再编辑")
-        return _write_batch(requests, papers)
+        return _write_batch(requests, *split_deleted(papers))
 
 
-def _write_batch(requests, papers):
+def _write_batch(requests, papers, removed=None):
     """Caller holds lock with a verified, current snapshot."""
     # Index both primary and secondary arXiv IDs once for bulk imports.
     identifiers = None
     if len(requests) > 1 and any(isinstance(e, dict) and "new" in e for e in requests):
         identifiers = {key for p in papers.values()
                        for key in (arxiv_key(p["f"][11]), p.get("sources", {}).get("arxiv")) if key}
-    records = [prepare(e, papers, identifiers) for e in requests]
+    records = [prepare(e, papers, identifiers, removed) for e in requests]
     ids = [e["id"] for e in records]
     new_arxiv = [key for e in records if e["id"] not in papers and (key := arxiv_key(e["f"][11]))]
     if len(ids) != len(set(ids)) or len(new_arxiv) != len(set(new_arxiv)):
@@ -427,6 +447,15 @@ def _write_batch(requests, papers):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
+    for e in records:
+        if e["changes"].get("deleted"):
+            # The copy and its highlights go to the Trash, so a mistake can be undone.
+            try:
+                paper_pdf.remove(DATA, e["id"])
+            except OSError:
+                logging.exception("删除本机 PDF 失败")
+        elif e["id"] not in papers:
+            fetch_pdf_later(e["id"])                     # new, or restored after deletion
     request_sync()
     return ids
 
@@ -440,9 +469,10 @@ def import_file(req):
                               or len(set(selected)) != len(selected)):
         raise ValueError("请勾选要导入的论文")
     with lock:
-        papers, invalid = snapshot()
+        papers, invalid = snapshot(include_deleted=True)
         if invalid:
             raise Conflict("本机存在异常记录，请修复后再编辑")
+        papers, removed = split_deleted(papers)
         # Check the same snapshot used for the write, including late syncs and other tabs.
         preview = list(citation_import.preview(rows, papers))
         if selected is None:
@@ -454,7 +484,7 @@ def import_file(req):
         if not batch:
             return dict(ids=[], skipped=len(selected))
         events.mkdir(parents=True, exist_ok=True)
-        ids = _write_batch(batch, papers)
+        ids = _write_batch(batch, papers, removed)
         return dict(ids=ids, skipped=len(selected) - len(ids))
 
 
@@ -612,6 +642,46 @@ def import_paper(source):
         import_lock.release()
 
 
+AUTO_PDF = os.environ.get("ARXTERRACE_AUTO_PDF", "1") != "0"
+pdf_queue = queue.Queue()
+
+
+def fetch_pdf_later(key):
+    """Download a new paper's PDF in the background, so adding it never waits on arXiv."""
+    if AUTO_PDF and not sync_info.get("demo"):
+        pdf_queue.put(key)
+
+
+def missing_pdfs():
+    """Queue downloads for every paper with an arXiv PDF and no local copy."""
+    with lock:
+        papers = snapshot()[0]
+    saved = paper_pdf.keys(DATA)
+    keys = [k for k, p in papers.items() if k not in saved and paper_text.source_url(p)]
+    for key in keys:
+        pdf_queue.put(key)
+    return dict(queued=len(keys), papers=len(papers))
+
+
+def pdf_loop():
+    while True:
+        key = pdf_queue.get()
+        with lock:
+            paper = snapshot()[0].get(key)
+        if not paper or paper_pdf.find(DATA, key) or not paper_text.source_url(paper):
+            continue
+        try:
+            paper_pdf.save(paper, DATA)
+        except ValueError as error:
+            if str(error) != paper_pdf.EXISTS:
+                logging.warning("自动下载 PDF 失败：%s · %s", paper["f"][1], error)
+        except Exception:
+            logging.exception("自动下载 PDF 失败：%s", paper["f"][1])
+        else:
+            request_sync()
+        time.sleep(3)                                    # arXiv asks for a pause between downloads
+
+
 def request_sync():
     if not OFFLINE:
         sync_info.update(status="等待同步", syncState="pending")
@@ -640,6 +710,10 @@ class PdfRemote:
 
     def get(self, name, dst):
         rc("copyto", f"{self.root}/{name}", dst, "--ignore-times", timeout=600)
+
+    def delete(self, name):
+        # Google Drive moves deleted files to its trash for 30 days.
+        rc("deletefile", f"{self.root}/{name}")
 
     def put(self, src, name):
         rc("copyto", src, f"{self.root}/{name}", "--ignore-times", timeout=600)
@@ -705,8 +779,14 @@ def sync_once():
         rc("copy", events, REMOTE, *flags)
     if PDF_REMOTE:
         with lock:
-            titles = {key: p["f"][1] for key, p in snapshot()[0].items()}
-        return paper_pdf.sync(DATA, PdfRemote(PDF_REMOTE), titles)
+            papers, removed = split_deleted(snapshot(include_deleted=True)[0])
+        titles = {key: p["f"][1] for key, p in papers.items()}
+        return paper_pdf.sync(DATA, PdfRemote(PDF_REMOTE), titles, deleted=set(removed))
+    # Without PDF sync, still remove copies of papers deleted on another computer.
+    with lock:
+        removed = split_deleted(snapshot(include_deleted=True)[0])[1]
+    for key in removed.keys() & paper_pdf.keys(DATA):
+        paper_pdf.remove(DATA, key)
     return 0
 
 
@@ -823,7 +903,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(write=True):
             return self.reply("禁止访问", 403)
-        if sync_info.get("demo") and self.path in ("/import", "/chat", "/deep-read", "/sync", "/venue", "/citations"):
+        if sync_info.get("demo") and self.path in ("/import", "/chat", "/deep-read", "/sync", "/venue", "/citations", "/pdfs"):
             return self.reply("演示库不联网。请运行 python3 app.py 使用自己的文献库。", 403)
         library = self.headers.get("X-ArxTerrace-Library")
         if library is not None and library != library_id():
@@ -833,7 +913,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_sync()
                 result = sync_info.copy()
             return self.reply(result)
-        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf", "/venue", "/citations"):
+        if self.path not in ("/save", "/batch", "/chat", "/import", "/import-file", "/settings", "/deep-read", "/pdf", "/venue", "/citations", "/pdfs"):
             return self.reply("路径不存在", 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -861,6 +941,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(req.get("force", False), bool):
                     raise ValueError("无效的请求")
                 result = refresh_citations(req.get("force", False))
+            elif self.path == "/pdfs":
+                result = missing_pdfs()
             elif self.path == "/import":
                 result = import_paper(req.get("source"))
             else:
@@ -895,6 +977,8 @@ def serve():
             threading.Thread(target=sync, daemon=True).start()
         if not sync_info.get("demo") and os.environ.get("ARXTERRACE_CITATIONS") != "0":
             threading.Thread(target=citations_loop, daemon=True).start()
+        if not sync_info.get("demo") and AUTO_PDF:
+            threading.Thread(target=pdf_loop, daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

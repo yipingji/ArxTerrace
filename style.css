@@ -545,3 +545,7 @@ dialog:has(#citation-file) .primary:disabled{cursor:default}
 .meta span.venue{color:var(--teal);max-width:none;flex-shrink:0}
 .cites{color:var(--muted);font-size:12px;white-space:nowrap}
 .meta span.cites{background:none;padding:0 2px;max-width:none;flex-shrink:0}
+
+.danger{color:#ff8a80}
+.buttons .danger{margin-right:auto;padding-left:0}
+#modal button.primary.danger-fill{background:#d9574b;border-color:#d9574b;color:#fff}

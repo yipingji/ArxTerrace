@@ -95,6 +95,50 @@ def place(directory, key, title):
     return wanted
 
 
+def _trash_dir():
+    trash = Path.home() / ".Trash"
+    return trash if sys.platform == "darwin" and trash.is_dir() else None
+
+
+def _trash(path):
+    """Move a file or folder to the macOS Trash, or delete it where there is none."""
+    trash = _trash_dir()
+    if trash:
+        target = trash / path.name
+        if target.exists():
+            target = trash / f"{path.stem} {time.strftime('%H.%M.%S')}{path.suffix}"
+        try:
+            shutil.move(str(path), str(target))
+            return
+        except OSError:
+            pass
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def remove(directory, key):
+    """Take away the saved copy of a deleted paper. Returns True if there was one."""
+    found = False
+    while (current := find(directory, key)) is not None:
+        # Name the copy in the Trash after the paper, not after its ID folder.
+        _trash(current)
+        found = True
+    for leftover in (folder(directory) / key, folder(directory) / (key + ".pdf")):
+        if leftover.is_dir():
+            shutil.rmtree(leftover, ignore_errors=True)
+        elif leftover.is_file():
+            _trash(leftover)
+            found = True
+    path = folder(directory)
+    if path.is_dir():
+        manifest = _read_manifest(path)
+        if manifest["files"].pop(key + ".pdf", None) is not None:
+            _write_manifest(path, manifest)
+    return found
+
+
 def decode(upload):
     if not isinstance(upload, str) or not 0 < len(upload) <= MAX_UPLOAD:
         raise ValueError("请上传不超过 32 MiB 的 PDF。")
@@ -184,7 +228,8 @@ def open_file(directory, paper, *, reveal=False):
 # they need a three-way comparison. A manifest records the content hash both
 # sides agreed on at the last sync (the base). Whichever side differs from the
 # base changed; when both changed, the local copy wins and the other computer's
-# version is kept under conflicts/ so no highlights are lost. Nothing is deleted.
+# version is kept under conflicts/ so no highlights are lost. Copies are deleted
+# only when their paper is deleted from the library, on every computer.
 NAME = re.compile(r"([a-f0-9]{64})\.pdf")
 HASHES = {"md5": hashlib.md5, "sha1": hashlib.sha1, "sha256": hashlib.sha256}
 MANIFEST = ".sync.json"
@@ -248,9 +293,12 @@ def _fetch(remote, name, path):
         raise
 
 
-def sync(directory, remote, titles=None):
-    """Replicate saved copies with a remote folder. Returns the number of conflicts kept."""
+def sync(directory, remote, titles=None, deleted=()):
+    """Replicate saved copies with a remote folder. Returns the number of conflicts kept.
+
+    Copies of deleted papers are removed here and from the remote."""
     titles = titles or {}
+    deleted = set(deleted)
     path = folder(directory)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     manifest = _read_manifest(path)
@@ -260,6 +308,12 @@ def sync(directory, remote, titles=None):
     conflicts = 0
     for key in sorted(keys(directory) | {n[:-4] for n in remote_files}):
         name = key + ".pdf"
+        if key in deleted:
+            if name in remote_files:
+                remote.delete(name)
+            remove(directory, key)
+            files.pop(name, None)
+            continue
         title = titles.get(key, "")
         entry = files.setdefault(name, {})
         file = place(directory, key, title) if title else find(directory, key)

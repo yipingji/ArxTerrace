@@ -632,6 +632,7 @@ function renderDetail(){
     <p class="muted">${tr('为每篇追加分类、数据集和关键词，保留已有内容。','Add labels, datasets and keywords to all selected papers without removing existing ones.')}</p>
     <div class="action-row">${btn('classify',icon('plus')+tr('批量分类','Classify'),'groups','primary')}${deepButton()}${btn('batch-compare', tr('并排对比','Compare'),'','secondary')}</div>
     <h3>${tr('阅读状态','Reading status')}</h3><div class="action-row">${states.map(s=>btn('state',uiLabel(s),s,'secondary')).join('')}</div>
+    <div class="action-row">${btn('delete',tr('删除所选论文','Delete selected'),'','link danger')}</div>
     <h3>${tr('已选论文','Selected papers')}</h3>${targets().map(x=>btn('uncheck',icon('close')+presentationBadges(x)+esc(x.f[1]),x.id,'selectedTitle')).join('')}`
     return
   }
@@ -688,6 +689,34 @@ async function commit(batch,msg,close=false,allowUndo=true){
     undo=allowUndo?before.map(e=>({...e,rev:byId(e.id)?.rev})):null
     toast(msg,allowUndo)
   }finally{saving=false}
+}
+function deletePapers(ps){
+  const count=ps.length
+  const pdfs=ps.filter(p=>p.hasPdf).length
+  rowDialog(count>1?tr(`删除 ${count} 篇论文`,'Delete '+paperCount(count)):tr('删除论文','Delete paper'),
+    `<p>${count>1?tr(`从文献库删除所选的 ${count} 篇论文？`,`Delete ${count} papers from your library?`):esc(ps[0].f[1])}</p>
+    <p class="muted">${count>1?tr('所有同步的电脑都会删除这些论文。','They are deleted on every computer that syncs this library.'):tr('所有同步的电脑都会删除这篇论文。','It is deleted on every computer that syncs this library.')}
+    ${pdfs?tr(`本机 PDF（${pdfs} 份，含高亮）会移到废纸篓，Google Drive 上的副本会移到 Drive 的回收站。`,`Local PDFs (${pdfs}, with highlights) go to the Trash, and the Google Drive copies go to the Drive trash.`):''}</p>`,
+    tr('删除','Delete'))
+  modal.querySelector('[type=submit]').classList.add('danger-fill')
+  submitHandler(async()=>{
+    saving=true
+    try{
+      await api('/batch',{items:ps.map(p=>({id:p.id,rev:p.rev,changes:{deleted:true}}))})
+      modal.close()
+      chosen.clear()
+      if(ps.some(p=>p.id===active))active=''
+      await load(true)
+      undo=ps.map(p=>({id:p.id,changes:{deleted:false},restore:true,pdf:!!p.hasPdf}))
+      toast(count>1?tr(`已删除 ${count} 篇论文`,`Deleted ${count} papers`):tr('论文已删除','Paper deleted'),true)
+    }finally{saving=false}
+  })
+}
+async function restorePapers(rows){
+  undo=null
+  await api('/batch',{items:rows.map(({id,changes})=>({id,changes}))})
+  await load(true)
+  toast(rows.some(r=>r.pdf)?tr('已恢复。PDF 会重新从 arXiv 下载，带高亮的旧副本在废纸篓里。','Restored. The PDF is downloaded again from arXiv; the copy with highlights is in the Trash.'):tr('已恢复','Restored'))
 }
 function markRead(s){
   return commit(changes(targets(),()=>({state:s})),tr('已标为','Marked as ')+uiLabel(s))
@@ -991,6 +1020,7 @@ function edit(p,source=''){
   `<label class="field">${tr('论文摘要','Abstract')}<textarea class="text" name="abstract" rows="4" maxlength="32000">${esc(p?.abstract)}</textarea></label>`+
   '<p class="muted">'+tr('链接用于识别论文，保存后固定。修改保存在文献库中，原表保持不变。','Links are permanent after saving. Edits are stored in your library. The source workbook stays unchanged.')+'</p>')
   modal.querySelector('[name=presentation]').value=p?.presentation||'auto'
+  if(p)modal.querySelector('.buttons').insertAdjacentHTML('afterbegin',btn('delete',tr('删除论文','Delete paper'),p.id,'link danger'))
   if(!p)modal.querySelector('[name="1"]').focus()
   submitHandler(async data=>{
     const next=f.map((v,i)=>data.has(String(i))?data.get(String(i)).trim():v)
@@ -1283,7 +1313,11 @@ async function act(action,v,b,e){
     case 'pdf-save':return savePdf(p)
     case 'pdf-replace':return choosePdf(p,true)
     case 'help':return help()
-    case 'undo':if(undo)return commit(undo,tr('已撤销','Undone'),false,false)
+    case 'undo':
+      if(undo?.[0]?.restore)return restorePapers(undo)
+      if(undo)return commit(undo,tr('已撤销','Undone'),false,false)
+      return
+    case 'delete':return deletePapers(chosen.size&&!modal.open?targets():[byId(v)].filter(Boolean))
   }
 }
 function dismissPickerOutside(e){

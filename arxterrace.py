@@ -232,6 +232,7 @@ def main(argv=None):
     venue.add_argument("--force", action="store_true", help="重新查找所有论文，覆盖已有的会议信息")
     cites = commands.add_parser("citations", help="从 Semantic Scholar 更新被引次数（服务每天也会自动更新）")
     cites.add_argument("--force", action="store_true", help="忽略一天内的缓存，全部重新查询")
+    commands.add_parser("pdfs", help="把还没有本机 PDF 的 arXiv 论文下载到本机（新加的论文会自动下载）")
     args = parser.parse_args(argv)
     try:
         if args.command == "add":
@@ -242,6 +243,14 @@ def main(argv=None):
             print(f"完成：{result['counted']} / {result['papers']} 篇论文有被引次数。刷新浏览器即可看到。")
             if result["counted"] < result["papers"]:
                 print("其余论文 Semantic Scholar 暂未收录，或因限流稍后会自动重试。")
+            return 0
+        if args.command == "pdfs":
+            result = request("/pdfs", {})
+            if not result["queued"]:
+                print("所有可下载的 arXiv 论文都已保存在本机。")
+            else:
+                print(f"正在后台下载 {result['queued']} 篇论文的 PDF，每篇间隔几秒，"
+                      f"约 {max(1, result['queued'] * 5 // 60)} 分钟完成。下载后会自动同步到其他电脑。")
             return 0
         result = request("/api")
         if not isinstance(result, dict) or not isinstance(result.get("items"), list):
